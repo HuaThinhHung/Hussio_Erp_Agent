@@ -1,0 +1,109 @@
+import './loadEnv';
+import express from 'express';
+import cors from 'cors';
+import helmet from 'helmet';
+import compression from 'compression';
+import morgan from 'morgan';
+import rateLimit from 'express-rate-limit';
+
+import chatRoutes from './routes/chat';
+import erpRoutes from './routes/erp';
+import dataRoutes from './routes/data';
+import { errorHandler, notFound } from './middlewares/errorHandler';
+import { startScheduler } from './jobs/scheduler';
+import { startTelegramBot } from './lib/telegramBot';
+import { logger } from './lib/logger';
+
+const app = express();
+const PORT = process.env.PORT || 3001;
+
+// ============ Middlewares ============
+app.use(helmet());
+app.use(compression());
+app.use(morgan('combined', {
+  stream: { write: (msg) => logger.info(msg.trim()) },
+}));
+
+// CORS — allow configured frontend origin(s) + any localhost port in dev
+const FRONTEND_ORIGINS = (process.env.FRONTEND_URL || 'http://localhost:3000')
+  .split(',')
+  .map((s) => s.trim())
+  .filter(Boolean);
+
+app.use(cors({
+  origin: (origin, callback) => {
+    // Allow same-origin / server-to-server requests (no Origin header)
+    if (!origin) return callback(null, true);
+    // Explicitly configured production origins
+    if (FRONTEND_ORIGINS.includes(origin)) return callback(null, true);
+    // Any localhost / 127.0.0.1 / IP nội bộ LAN (192.168.x / 10.x / 172.16-31.x) — mọi cổng
+    if (/^https?:\/\/(localhost|127\.0\.0\.1|10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})(:\d+)?$/.test(origin)) {
+      return callback(null, true);
+    }
+    return callback(null, false);
+  },
+  credentials: true,
+}));
+
+app.use(express.json({ limit: '10mb' }));
+
+// Rate limiting
+const limiter = rateLimit({
+  windowMs: 60 * 1000, // 1 minute
+  max: 60, // 60 requests per minute
+  message: { success: false, error: 'Too many requests, please slow down.' },
+});
+app.use('/api/', limiter);
+
+// ============ Routes ============
+app.get('/health', (_req, res) => {
+  res.json({
+    status: 'ok',
+    service: 'hussio-erp-agent-backend',
+    timestamp: new Date().toISOString(),
+  });
+});
+
+// GET /api/status — kiểm tra cấu hình tất cả API (không cần auth)
+app.get('/api/status', (_req, res) => {
+  const isPlaceholder = (v: string) =>
+    !v || v.includes('ĐIỀN') || v.length < 8;
+
+  const apiKey   = process.env.ANTHROPIC_API_KEY || '';
+  const qerpKey  = process.env.QERP_PARTNER_KEY  || '';
+  const qerpCode = process.env.QERP_CUSTOMER_CODE || '';
+  const tgToken  = process.env.TELEGRAM_BOT_TOKEN || '';
+  const tgChat   = process.env.TELEGRAM_CHAT_ID || '';
+
+  res.json({
+    success: true,
+    data: {
+      claude:   { ok: !isPlaceholder(apiKey),                                label: 'Claude AI (Anthropic)' },
+      qerp:     { ok: !isPlaceholder(qerpKey) && !isPlaceholder(qerpCode),   label: 'Q-ERP / Glink WMS' },
+      telegram: { ok: !isPlaceholder(tgToken) && !!tgChat,                   label: 'Telegram Bot' },
+    },
+  });
+});
+
+app.use('/api/chat', chatRoutes);
+app.use('/api/erp', erpRoutes);
+app.use('/api/data', dataRoutes);
+
+// ============ Error Handlers ============
+app.use(notFound);
+app.use(errorHandler);
+
+// ============ Start ============
+app.listen(PORT, () => {
+  logger.info(`🚀 HUSSIO ERP Agent Backend running on http://localhost:${PORT}`);
+  logger.info(`📡 Claude Model: ${process.env.CLAUDE_MODEL || 'claude-sonnet-4-6'}`);
+  logger.info(`🏪 ERP: ${process.env.QERP_BASE_URL}`);
+
+  // Start cron jobs
+  startScheduler();
+
+  // Start Telegram bot polling (receives & responds to messages via Claude)
+  startTelegramBot();
+});
+
+export default app;

@@ -1,0 +1,65 @@
+# Dependency directories
+node_modules/
+**/node_modules/
+
+# Next.js build output
+.next/
+**/out/
+**/.next/
+
+# Backend/Frontend build files
+dist/
+build/
+**/dist/
+**/build/
+*.tsbuildinfo
+**/*.tsbuildinfo
+
+# Scraper browser profiles, temp data, and downloaded sessions
+qerp-profile/
+**/qerp-profile/
+backend/data/qerp-profile/
+backend/data/snapshots/
+backend/data/qerp-raw.json
+backend/data/qerp-auth.json
+
+# Local env files (contain keys/passwords)
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+*.env
+*.env.*
+**/.env
+**/.env.local
+**/.env.development.local
+**/.env.test.local
+**/.env.production.local
+**/*.env
+**/*.env.*
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+**/logs/
+**/*.log
+
+# IDEs and editors
+.idea/
+.vscode/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+**/.idea/
+**/.vscode/
+
+# OS files
+.DS_Store
+Thumbs.db

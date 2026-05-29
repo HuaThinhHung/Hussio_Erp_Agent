@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm run *)",
+      "Bash(Select-String \"ts-node\")",
+      "Bash(npm install *)",
+      "Bash(npx ts-node-dev *)",
+      "Bash(npx next *)"
+    ]
+  }
+}

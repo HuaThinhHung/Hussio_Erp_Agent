@@ -1,0 +1,109 @@
+'use client';
+
+import { useState, useRef, KeyboardEvent } from 'react';
+import { Send, Square } from 'lucide-react';
+import { cn } from '@/lib/utils';
+
+interface ChatInputProps {
+  onSend: (message: string) => void;
+  isLoading: boolean;
+  onStop?: () => void;
+}
+
+const QUICK_PROMPTS = [
+  'Tồn kho áo sơ mi 449 còn bao nhiêu?',
+  'Đơn nào đang chờ xuất kho WMS?',
+  'Liệt kê SKU sắp hết tồn kho',
+  'Phân tích tồn kho kho HUSSIO_01',
+  'Tạo đơn nhập ASN mới',
+];
+
+export default function ChatInput({ onSend, isLoading, onStop }: ChatInputProps) {
+  const [input, setInput] = useState('');
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  const handleSend = () => {
+    if (input.trim() && !isLoading) {
+      onSend(input.trim());
+      setInput('');
+      if (textareaRef.current) textareaRef.current.style.height = 'auto';
+    }
+  };
+
+  const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      handleSend();
+    }
+  };
+
+  const handleInput = () => {
+    const el = textareaRef.current;
+    if (el) {
+      el.style.height = 'auto';
+      el.style.height = Math.min(el.scrollHeight, 160) + 'px';
+    }
+  };
+
+  return (
+    <div className="border-t border-line bg-white p-4 space-y-3 relative z-10">
+      {/* Quick Prompts Chips */}
+      <div className="flex gap-2 overflow-x-auto pb-1.5 scrollbar-hide">
+        {QUICK_PROMPTS.map((prompt) => (
+          <button
+            key={prompt}
+            onClick={() => onSend(prompt)}
+            disabled={isLoading}
+            className="flex-shrink-0 text-[13px] font-medium bg-cream hover:bg-navy-50 border border-line hover:border-navy-300 text-navy-600 hover:text-navy-800 px-3.5 py-1.5 rounded-full transition-all duration-200 disabled:opacity-40"
+          >
+            {prompt}
+          </button>
+        ))}
+      </div>
+
+      {/* Input Outer Shell */}
+      <div className="flex gap-3 items-end bg-cream border border-line rounded-lg px-4 py-3 focus-within:border-navy-800 focus-within:ring-2 focus-within:ring-navy-800/10 transition-all duration-200">
+        <textarea
+          ref={textareaRef}
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          onInput={handleInput}
+          onKeyDown={handleKeyDown}
+          placeholder="Hỏi AI về tồn kho, đơn xuất, nhập kho... (Enter để gửi)"
+          rows={1}
+          className="flex-1 bg-transparent text-charcoal placeholder-navy-300 resize-none outline-none text-sm leading-relaxed"
+          style={{ minHeight: '24px', maxHeight: '120px' }}
+        />
+
+        {isLoading ? (
+          <button
+            onClick={onStop}
+            className="flex-shrink-0 w-8 h-8 bg-white hover:bg-red-50 border border-line hover:border-red-300 text-red-500 rounded-md flex items-center justify-center transition-all duration-200"
+            title="Dừng xử lý"
+          >
+            <Square strokeWidth={2} className="w-3 h-3 fill-current" />
+          </button>
+        ) : (
+          <button
+            onClick={handleSend}
+            disabled={!input.trim()}
+            className={cn(
+              'flex-shrink-0 w-8 h-8 rounded-md flex items-center justify-center transition-all duration-200',
+              input.trim()
+                ? 'bg-navy-800 hover:bg-navy-700 text-white'
+                : 'bg-cream text-navy-300 cursor-not-allowed border border-line'
+            )}
+            title="Gửi câu hỏi"
+          >
+            <Send strokeWidth={2} className="w-3.5 h-3.5" />
+          </button>
+        )}
+      </div>
+
+      <div className="flex justify-between items-center text-[11px] text-navy-300 px-1 pt-1">
+        <span>Powered by Claude · Anthropic</span>
+        <span>HUSSIO ERP Agent v2.0</span>
+      </div>
+    </div>
+  );
+}

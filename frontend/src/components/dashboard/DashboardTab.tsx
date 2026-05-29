@@ -1,0 +1,530 @@
+'use client';
+
+import { useState, useEffect } from 'react';
+import {
+  LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Legend,
+  ComposedChart, Bar,
+} from 'recharts';
+import {
+  RefreshCw, Sparkles, Send, Target, Wallet, TrendingUp, Package,
+  CheckCircle2, XCircle, AlertCircle, RotateCw,
+} from 'lucide-react';
+import {
+  getSystemStatus, triggerTelegramReport, getRevenueLive, getDataLatest, collectDataNow, getProfitLoss, runAiAnalysisApi, getMonthlyTrend,
+  ApiStatusData, RevenueData, DaySnapshot, ProfitLoss, MonthlyTrendPoint,
+} from '@/lib/api';
+import { cn } from '@/lib/utils';
+
+interface DashboardTabProps {
+  onAskAI:            (prompt: string) => void;
+  lowStockCount:      number;
+  pendingOrdersCount: number;
+  onSwitchTab:        (tabId: string) => void;
+}
+
+// 4.88 tỷ · 3.87 tỷ · 21 tr
+function vndShort(n: number): string {
+  if (!n) return '0';
+  if (n >= 1e9) return (n / 1e9).toFixed(2).replace(/\.?0+$/, '') + ' tỷ';
+  if (n >= 1e6) return Math.round(n / 1e6).toLocaleString('vi-VN') + ' tr';
+  return n.toLocaleString('vi-VN');
+}
+
+const CHANNELS = [
+  { key: 'facebook' as const, label: 'Facebook', dot: 'bg-blue-500' },
+  { key: 'shopee'   as const, label: 'Shopee',   dot: 'bg-orange-500' },
+  { key: 'tiktok'   as const, label: 'TikTok',   dot: 'bg-rose-500' },
+  { key: 'web'      as const, label: 'Website',  dot: 'bg-navy-500' },
+];
+
+export default function DashboardTab({ onAskAI, onSwitchTab }: DashboardTabProps) {
+  const [revenue, setRevenue]   = useState<RevenueData | null>(null);
+  const [pl, setPl]             = useState<ProfitLoss | null>(null);
+  const [trend, setTrend]       = useState<MonthlyTrendPoint[]>([]);
+  const [snapshot, setSnapshot] = useState<DaySnapshot | null>(null);
+  const [apiStatus, setApiStatus] = useState<ApiStatusData | null>(null);
+  const [loading, setLoading]   = useState(true);
+  const [collecting, setCollecting] = useState(false);
+  const [sending, setSending]   = useState(false);
+  const [analyzing, setAnalyzing] = useState(false);
+  const [toast, setToast]       = useState('');
+  const [lastSync, setLastSync] = useState<Date | null>(null);
+
+  const fetchAll = async (quiet = false) => {
+    if (!quiet) setLoading(true);
+    const [rev, plRes, trendRes, snap, st] = await Promise.allSettled([getRevenueLive(), getProfitLoss(), getMonthlyTrend(), getDataLatest(), getSystemStatus()]);
+    if (rev.status === 'fulfilled' && rev.value?.success)  setRevenue(rev.value.data);
+    if (plRes.status === 'fulfilled' && plRes.value?.success) setPl(plRes.value.data);
+    if (trendRes.status === 'fulfilled' && trendRes.value?.success) setTrend(trendRes.value.data);
+    if (snap.status === 'fulfilled' && snap.value?.success) setSnapshot(snap.value.data);
+    if (st.status === 'fulfilled' && st.value?.success)     setApiStatus(st.value.data);
+    setLastSync(new Date());
+    if (!quiet) setLoading(false);
+  };
+
+  // Realtime: đồng bộ Google Sheet mỗi 60s + mỗi khi quay lại tab
+  useEffect(() => {
+    fetchAll();
+    const iv = setInterval(() => fetchAll(true), 60_000);
+    const onFocus = () => fetchAll(true);
+    window.addEventListener('focus', onFocus);
+    return () => { clearInterval(iv); window.removeEventListener('focus', onFocus); };
+  }, []);
+
+  const flash = (m: string) => { setToast(m); setTimeout(() => setToast(''), 6000); };
+
+  const handleCollect = async () => {
+    setCollecting(true);
+    try {
+      const res = await collectDataNow();
+      if (res.success) { flash('Đã quét & cập nhật dữ liệu mới nhất.'); await fetchAll(); }
+      else flash(`Quét xong (có cảnh báo): ${res.errors?.join('; ') || ''}`);
+    } catch { flash('Không thể quét dữ liệu. Kiểm tra backend.'); }
+    finally { setCollecting(false); }
+  };
+
+  const handleSendReport = async () => {
+    setSending(true);
+    try {
+      const res = await triggerTelegramReport();
+      flash(res.success ? 'Đã gửi báo cáo qua Telegram.' : `Lỗi: ${res.error}`);
+    } catch { flash('Không gửi được. Kiểm tra Telegram token.'); }
+    finally { setSending(false); }
+  };
+
+  const handleAnalyze = async () => {
+    setAnalyzing(true);
+    try {
+      const res = await runAiAnalysisApi();
+      if (res.success) { flash('Đã phân tích AI xong.'); await fetchAll(true); }
+      else flash('AI chưa phản hồi được.');
+    } catch {
+      flash('Chưa chạy được phân tích AI — cần nạp credit Claude (console.anthropic.com → Billing).');
+    } finally { setAnalyzing(false); }
+  };
+
+  const totalChannel = revenue
+    ? revenue.byChannel.facebook + revenue.byChannel.shopee + revenue.byChannel.tiktok + revenue.byChannel.web
+    : 0;
+  const remaining = revenue ? Math.max(revenue.targetGMV - revenue.actualGMV, 0) : 0;
+
+  const chartData = (revenue?.daily ?? []).map((d) => ({
+    name: String(d.day),
+    'Thực tế': d.actual,
+    'Mục tiêu': d.target ?? 0,
+  }));
+
+  return (
+    <div className="space-y-5">
+      {/* ── Hero ──────────────────────────────────────────── */}
+      <div className="relative overflow-hidden rounded-xl bg-navy-800 p-6 shadow-navy">
+        <div className="relative z-10 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+          <div>
+            <span className="text-[12px] text-powder font-semibold">
+              Trung Tâm Điều Hành HUSSIO
+            </span>
+            <h1 className="text-2xl font-bold font-display text-white mt-1 tracking-tightish">
+              Doanh Thu Tháng {revenue?.month || 'Hiện Tại'}
+            </h1>
+            <p className="text-sm text-navy-200 mt-1 leading-relaxed max-w-md">
+              Dữ liệu doanh thu đa kênh từ Google Sheet · tồn kho từ Q-ERP · phân tích bằng AI.
+            </p>
+            <div className="flex items-center gap-1.5 mt-2 text-[12px] text-powder font-medium">
+              <span className="relative flex w-2 h-2">
+                <span className="absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-70 animate-ping" />
+                <span className="relative inline-flex rounded-full w-2 h-2 bg-green-400" />
+              </span>
+              Realtime · tự đồng bộ Sheet mỗi 60s
+              {lastSync && <span className="text-navy-300">· cập nhật {lastSync.toLocaleTimeString('vi-VN')}</span>}
+            </div>
+          </div>
+          <div className="flex gap-2 flex-wrap">
+            <button onClick={handleCollect} disabled={collecting}
+              className={cn('flex items-center gap-2 px-4 py-2.5 rounded-md text-xs font-semibold transition-all border border-white/20 text-white hover:bg-white/10', collecting && 'opacity-60 cursor-not-allowed')}>
+              <RotateCw strokeWidth={1.75} className={cn('w-3.5 h-3.5', collecting && 'animate-spin')} />
+              {collecting ? 'Đang quét...' : 'Quét ngay'}
+            </button>
+            <button onClick={handleSendReport} disabled={sending}
+              className={cn('flex items-center gap-2 px-4 py-2.5 rounded-md text-xs font-semibold transition-all border border-white/20 text-white hover:bg-white/10', sending && 'opacity-60 cursor-not-allowed')}>
+              <Send strokeWidth={1.75} className="w-3.5 h-3.5" /> {sending ? 'Đang gửi...' : 'Gửi Telegram'}
+            </button>
+            <button onClick={() => onAskAI('Dựa trên doanh thu đa kênh và tồn kho hiện tại, hãy phân tích: kênh nào hiệu quả nhất, nên đẩy mạnh kênh/sản phẩm nào, và cảnh báo gì cần lưu ý trong tháng này.')}
+              className="flex items-center gap-2 bg-white hover:bg-cream text-navy-800 px-4 py-2.5 rounded-md text-xs font-semibold transition-all">
+              <Sparkles strokeWidth={1.75} className="w-3.5 h-3.5" /> AI Phân Tích
+            </button>
+          </div>
+        </div>
+        {toast && (
+          <div className="relative z-10 mt-3 text-xs font-medium text-white bg-white/10 border border-white/15 px-3 py-2 rounded-md w-fit">{toast}</div>
+        )}
+      </div>
+
+      {/* ── KPI doanh thu ─────────────────────────────────── */}
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+        <Kpi icon={<Wallet strokeWidth={1.75} className="w-4 h-4" />} label="Doanh thu đã đạt"
+          value={loading ? '—' : vndShort(revenue?.actualGMV ?? 0) + ' đ'}
+          sub={`${revenue?.pctTarget ?? 0}% mục tiêu`} valueClass="text-navy-800" />
+        <Kpi icon={<Target strokeWidth={1.75} className="w-4 h-4" />} label="Mục tiêu GMV"
+          value={loading ? '—' : vndShort(revenue?.targetGMV ?? 0) + ' đ'}
+          sub="Target tháng này" valueClass="text-navy-800" />
+        <Kpi icon={<TrendingUp strokeWidth={1.75} className="w-4 h-4" />} label="Còn cách mục tiêu"
+          value={loading ? '—' : vndShort(remaining) + ' đ'}
+          sub={remaining > 0 ? 'Cần thêm để đạt target' : 'Đã đạt mục tiêu'}
+          valueClass={remaining > 0 ? 'text-amber-600' : 'text-green-600'} />
+        <Kpi icon={<Package strokeWidth={1.75} className="w-4 h-4" />} label="Tồn kho SKU"
+          value={loading ? '—' : String(snapshot?.inventory?.totalSkus ?? 0)}
+          sub={snapshot?.inventory ? `${snapshot.inventory.lowStockCount} cảnh báo` : 'Chưa có scraper'}
+          valueClass="text-navy-800" onClick={() => onSwitchTab('inventory')} />
+      </div>
+
+      {/* ── % Target bar ──────────────────────────────────── */}
+      {revenue && (
+        <div className="glass-panel p-5">
+          <div className="flex justify-between items-center mb-2">
+            <h3 className="font-semibold text-navy-800 text-sm font-bold">Tiến độ mục tiêu tháng</h3>
+            <span className="text-sm font-bold text-navy-800">{revenue.pctTarget}%</span>
+          </div>
+          <div className="h-3 bg-cream rounded-full overflow-hidden border border-line">
+            <div className="h-full bg-navy-800 rounded-full transition-all"
+              style={{ width: `${Math.min(revenue.pctTarget, 100)}%` }} />
+          </div>
+          <div className="flex justify-between text-[13px] text-navy-600 mt-1.5">
+            <span>Đã đạt: <strong className="text-navy-700">{vndShort(revenue.actualGMV)} đ</strong></span>
+            <span>Mục tiêu: <strong className="text-navy-700">{vndShort(revenue.targetGMV)} đ</strong></span>
+          </div>
+        </div>
+      )}
+
+      {/* ── Cảnh báo & Dự báo thông minh ──────────────────── */}
+      {revenue && <SmartInsights revenue={revenue} />}
+
+      {/* ── Chart theo ngày + Doanh thu theo kênh ─────────── */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <div className="lg:col-span-2 glass-panel p-5">
+          <div className="flex justify-between items-center mb-4">
+            <div>
+              <h3 className="font-semibold text-navy-800 text-sm font-bold">Doanh thu theo ngày</h3>
+              <p className="text-[12px] text-navy-600 mt-0.5">Thực tế vs Mục tiêu</p>
+            </div>
+            <button onClick={() => fetchAll()} className="text-navy-300 hover:text-navy-800 transition-colors"><RefreshCw strokeWidth={1.75} className="w-3.5 h-3.5" /></button>
+          </div>
+          {loading ? (
+            <div className="h-56 flex items-center justify-center text-navy-600 text-xs animate-pulse">Đang tải dữ liệu...</div>
+          ) : chartData.length === 0 ? (
+            <div className="h-56 flex items-center justify-center text-navy-600 text-sm">Chưa có dữ liệu doanh thu theo ngày.</div>
+          ) : (
+            <div className="h-56 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={chartData} margin={{ top: 5, right: 10, left: 0, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#EDE6D8" vertical={false} />
+                  <XAxis dataKey="name" stroke="#9fb0c7" fontSize={10} tickLine={false} axisLine={false} />
+                  <YAxis stroke="#9fb0c7" fontSize={10} tickLine={false} axisLine={false}
+                    tickFormatter={(v) => v >= 1e6 ? `${Math.round(v / 1e6)}tr` : String(v)} width={38} />
+                  <Tooltip
+                    contentStyle={{ backgroundColor: '#fff', borderColor: '#E7E0D3', borderRadius: 8, fontSize: 12, boxShadow: '0 4px 14px rgba(27,42,65,0.10)' }}
+                    formatter={(v: number) => vndShort(v) + ' đ'} />
+                  <Legend wrapperStyle={{ fontSize: 11 }} />
+                  <Line type="monotone" dataKey="Mục tiêu" stroke="#C9A961" strokeWidth={1.5} strokeDasharray="4 3" dot={false} />
+                  <Line type="monotone" dataKey="Thực tế" stroke="#1B2A41" strokeWidth={2} dot={false} />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+        </div>
+
+        {/* Doanh thu theo kênh */}
+        <div className="glass-panel p-5 flex flex-col">
+          <h3 className="font-semibold text-navy-800 text-sm font-bold mb-4">Doanh thu theo kênh</h3>
+          {loading ? (
+            <div className="flex-1 space-y-3">{Array.from({ length: 4 }).map((_, i) => <div key={i} className="skeleton h-9 rounded-md" />)}</div>
+          ) : revenue ? (
+            <div className="flex-1 space-y-3">
+              {CHANNELS.map((ch) => {
+                const val = revenue.byChannel[ch.key] ?? 0;
+                const pct = totalChannel > 0 ? Math.round((val / totalChannel) * 100) : 0;
+                return (
+                  <div key={ch.key}>
+                    <div className="flex justify-between items-center text-xs mb-1">
+                      <span className="flex items-center gap-1.5 text-navy-600 font-medium">
+                        <span className={cn('w-2 h-2 rounded-full', ch.dot)} />{ch.label}
+                      </span>
+                      <span className=" text-navy-800 font-semibold">{vndShort(val)} đ</span>
+                    </div>
+                    <div className="h-1.5 bg-cream rounded-full overflow-hidden">
+                      <div className={cn('h-full rounded-full', ch.dot)} style={{ width: `${pct}%` }} />
+                    </div>
+                  </div>
+                );
+              })}
+              {!!revenue.byChannel.somi && (
+                <div className="mt-3 pt-3 border-t border-line flex justify-between items-center">
+                  <span className="text-xs text-navy-500">Trong đó · Sơ mi</span>
+                  <span className="text-xs font-bold text-navy-800">{vndShort(revenue.byChannel.somi)} đ</span>
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="flex-1 flex items-center justify-center text-navy-600 text-xs text-center">Chưa lấy được doanh thu.<br />Bấm "Quét ngay".</div>
+          )}
+        </div>
+      </div>
+
+      {/* ── Xu hướng theo tháng (2026 vs 2025) ─────────────── */}
+      {trend.length > 0 && <MonthlyTrendSection data={trend} />}
+
+      {/* ── Lời/Lỗ theo kênh ──────────────────────────────── */}
+      <div className="glass-panel p-5">
+        <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-2 mb-4">
+          <div>
+            <h3 className="font-semibold text-navy-800 text-sm font-bold">Lời / Lỗ theo kênh (tạm tính)</h3>
+            <p className="text-[12px] text-navy-600 mt-0.5">Chi phí = % kế hoạch × doanh thu thực · gồm giá vốn + chi phí bán hàng</p>
+          </div>
+          {pl && (
+            <div className="text-right">
+              <span className="text-[12px] text-navy-600 block">Lợi nhuận tạm tính tháng</span>
+              <span className={cn('text-lg font-bold', pl.totals.profit >= 0 ? 'text-green-600' : 'text-red-600')}>
+                {vndShort(pl.totals.profit)} đ <span className="text-xs">({pl.totals.marginPct}%)</span>
+              </span>
+            </div>
+          )}
+        </div>
+        {loading ? (
+          <div className="space-y-2">{Array.from({ length: 4 }).map((_, i) => <div key={i} className="skeleton h-9 rounded-md" />)}</div>
+        ) : pl ? (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-line text-[12px] text-navy-500">
+                  <th className="py-2 pr-3 font-semibold">Kênh</th>
+                  <th className="py-2 px-3 font-semibold text-right">Doanh thu</th>
+                  <th className="py-2 px-3 font-semibold text-right">Giá vốn</th>
+                  <th className="py-2 px-3 font-semibold text-right">Chi phí BH</th>
+                  <th className="py-2 px-3 font-semibold text-right">Lợi nhuận</th>
+                  <th className="py-2 pl-3 font-semibold text-right">Biên</th>
+                </tr>
+              </thead>
+              <tbody className="text-sm">
+                {pl.channels.map((c) => (
+                  <tr key={c.channel} className="border-b border-line/60">
+                    <td className="py-2.5 pr-3 font-medium text-navy-800">{c.channel}</td>
+                    <td className="py-2.5 px-3 text-right text-navy-700">{vndShort(c.revenue)}</td>
+                    <td className="py-2.5 px-3 text-right text-navy-500">{vndShort(c.cogs)}</td>
+                    <td className="py-2.5 px-3 text-right text-navy-500">{vndShort(c.sellCost)}</td>
+                    <td className={cn('py-2.5 px-3 text-right font-semibold', c.profit >= 0 ? 'text-green-600' : 'text-red-600')}>{vndShort(c.profit)}</td>
+                    <td className={cn('py-2.5 pl-3 text-right font-semibold', c.marginPct >= 0 ? 'text-green-600' : 'text-red-600')}>{c.marginPct}%</td>
+                  </tr>
+                ))}
+                <tr className="font-bold text-navy-800 bg-cream/50">
+                  <td className="py-2.5 pr-3">Tổng</td>
+                  <td className="py-2.5 px-3 text-right">{vndShort(pl.totals.revenue)}</td>
+                  <td className="py-2.5 px-3 text-right">{vndShort(pl.totals.cogs)}</td>
+                  <td className="py-2.5 px-3 text-right">{vndShort(pl.totals.sellCost)}</td>
+                  <td className={cn('py-2.5 px-3 text-right', pl.totals.profit >= 0 ? 'text-green-600' : 'text-red-600')}>{vndShort(pl.totals.profit)}</td>
+                  <td className={cn('py-2.5 pl-3 text-right', pl.totals.marginPct >= 0 ? 'text-green-600' : 'text-red-600')}>{pl.totals.marginPct}%</td>
+                </tr>
+              </tbody>
+            </table>
+            <p className="text-[12px] text-navy-600 mt-3 italic">{pl.note}</p>
+          </div>
+        ) : (
+          <div className="text-center py-6 text-navy-600 text-sm">Chưa tính được lời/lỗ. Bấm "Quét ngay".</div>
+        )}
+      </div>
+
+      {/* ── AI khuyến nghị + Trạng thái hệ thống ──────────── */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <div className="lg:col-span-2 glass-panel p-5">
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="font-semibold text-navy-800 text-sm font-bold flex items-center gap-2">
+              <Sparkles strokeWidth={1.75} className="w-4 h-4 text-navy-600" /> Khuyến nghị AI
+            </h3>
+            {snapshot?.ai && (
+              <button onClick={handleAnalyze} disabled={analyzing}
+                className="inline-flex items-center gap-1 text-[12px] text-navy-600 hover:text-navy-800 disabled:opacity-50">
+                <RotateCw strokeWidth={1.75} className={cn('w-3.5 h-3.5', analyzing && 'animate-spin')} /> Phân tích lại
+              </button>
+            )}
+          </div>
+          {snapshot?.ai ? (
+            <div className="space-y-3 text-sm text-charcoal">
+              <p className="leading-relaxed">{snapshot.ai.summary}</p>
+              {snapshot.ai.restockSuggest?.length > 0 && (
+                <div><span className="text-xs font-semibold text-navy-700">Nên nhập:</span>
+                  <ul className="list-disc ml-5 mt-1 text-[13px] text-navy-600">{snapshot.ai.restockSuggest.map((s, i) => <li key={i}>{s}</li>)}</ul></div>
+              )}
+              {snapshot.ai.slowMovers?.length > 0 && (
+                <div><span className="text-xs font-semibold text-navy-700">Hàng chậm / nên né:</span>
+                  <ul className="list-disc ml-5 mt-1 text-[13px] text-navy-600">{snapshot.ai.slowMovers.map((s, i) => <li key={i}>{s}</li>)}</ul></div>
+              )}
+              {snapshot.ai.channelInsight && (
+                <div><span className="text-xs font-semibold text-navy-700">Kênh &amp; chiến dịch:</span>
+                  <p className="text-[13px] text-navy-600 mt-1 leading-relaxed">{snapshot.ai.channelInsight}</p></div>
+              )}
+              <p className="text-[12px] text-navy-400 pt-1">Phân tích lúc {new Date(snapshot.ai.generatedAt).toLocaleString('vi-VN')}</p>
+            </div>
+          ) : (
+            <div className="text-center py-8">
+              <p className="text-sm text-navy-500 mb-3">Chưa có phân tích AI cho dữ liệu hôm nay.</p>
+              <button onClick={handleAnalyze} disabled={analyzing}
+                className="inline-flex items-center gap-1.5 text-xs text-white bg-navy-800 hover:bg-navy-700 px-4 py-2 rounded-md transition-all font-semibold disabled:opacity-60">
+                <Sparkles strokeWidth={1.75} className={cn('w-3.5 h-3.5', analyzing && 'animate-pulse')} /> {analyzing ? 'Đang phân tích...' : 'Chạy phân tích AI'}
+              </button>
+            </div>
+          )}
+        </div>
+
+        <div className="glass-panel p-5 flex flex-col">
+          <h3 className="font-semibold text-navy-800 text-sm font-bold mb-4">Trạng Thái Hệ Thống</h3>
+          <div className="flex-1 space-y-2.5">
+            {loading ? (
+              Array.from({ length: 3 }).map((_, i) => <div key={i} className="skeleton h-8 rounded-md" />)
+            ) : apiStatus ? (
+              Object.entries(apiStatus).map(([k, s]) => <StatusRow key={k} label={s.label} ok={s.ok} />)
+            ) : (
+              <div className="text-center py-4 text-xs text-navy-600">Không kết nối được backend.</div>
+            )}
+            {snapshot && (
+              <div className="pt-2 mt-1 border-t border-line text-[12px] text-navy-600 flex items-center gap-1.5">
+                <CheckCircle2 strokeWidth={1.75} className="w-3 h-3 text-green-600" />
+                Cập nhật: {new Date(snapshot.scrapedAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function MonthlyTrendSection({ data }: { data: MonthlyTrendPoint[] }) {
+  const chartData = data.map((p) => ({
+    name: 'T' + p.month,
+    'Năm 2026': p.actual2026,
+    'Năm 2025': p.actual2025,
+    'Mục tiêu': p.target2026,
+  }));
+  // YoY trung bình các tháng đã có thực tế 2026
+  const withYoY = data.filter((p) => p.growthYoY !== null);
+  const avgYoY = withYoY.length > 0
+    ? Math.round((withYoY.reduce((s, p) => s + (p.growthYoY ?? 0), 0) / withYoY.length) * 10) / 10
+    : null;
+
+  return (
+    <div className="glass-panel p-5">
+      <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-2 mb-4">
+        <div>
+          <h3 className="font-semibold text-navy-800 text-sm font-bold">Xu hướng theo tháng · 2026 so với 2025</h3>
+          <p className="text-[13px] text-navy-600 mt-0.5">Doanh thu thực tế từng tháng + mục tiêu (từ Google Sheet)</p>
+        </div>
+        {avgYoY !== null && (
+          <div className="text-right">
+            <span className="text-[12px] text-navy-600 block">Tăng trưởng TB so cùng kỳ 2025</span>
+            <span className={cn('text-lg font-bold', avgYoY >= 0 ? 'text-green-600' : 'text-red-600')}>
+              {avgYoY >= 0 ? '+' : ''}{avgYoY}%
+            </span>
+          </div>
+        )}
+      </div>
+      <div className="h-64 w-full">
+        <ResponsiveContainer width="100%" height="100%">
+          <ComposedChart data={chartData} margin={{ top: 5, right: 10, left: 0, bottom: 0 }}>
+            <CartesianGrid strokeDasharray="3 3" stroke="#EDE6D8" vertical={false} />
+            <XAxis dataKey="name" stroke="#46597b" fontSize={12} tickLine={false} axisLine={false} />
+            <YAxis stroke="#9fb0c7" fontSize={11} tickLine={false} axisLine={false}
+              tickFormatter={(v) => v >= 1e9 ? `${(v / 1e9).toFixed(1)}t` : v >= 1e6 ? `${Math.round(v / 1e6)}tr` : String(v)} width={40} />
+            <Tooltip
+              contentStyle={{ backgroundColor: '#fff', borderColor: '#E7E0D3', borderRadius: 8, fontSize: 12, boxShadow: '0 4px 14px rgba(27,42,65,0.10)' }}
+              formatter={(v: number) => vndShort(v) + ' đ'} />
+            <Legend wrapperStyle={{ fontSize: 12 }} />
+            <Bar dataKey="Năm 2025" fill="#C9D3E1" radius={[3, 3, 0, 0]} />
+            <Bar dataKey="Năm 2026" fill="#1B2A41" radius={[3, 3, 0, 0]} />
+            <Line type="monotone" dataKey="Mục tiêu" stroke="#C9A961" strokeWidth={1.5} strokeDasharray="4 3" dot={false} />
+          </ComposedChart>
+        </ResponsiveContainer>
+      </div>
+    </div>
+  );
+}
+
+function SmartInsights({ revenue }: { revenue: RevenueData }) {
+  const daily = revenue.daily ?? [];
+  const daysWithData = daily.filter((d) => d.actual > 0).length;
+  const daysInMonth  = daily.length || 30;
+  const avgPerDay    = daysWithData > 0 ? revenue.actualGMV / daysWithData : 0;
+  const projected    = Math.round(avgPerDay * daysInMonth);
+  const projectedPct = revenue.targetGMV > 0 ? Math.round((projected / revenue.targetGMV) * 1000) / 10 : 0;
+  const remainingDays = Math.max(daysInMonth - daysWithData, 0);
+  const gap          = Math.max(revenue.targetGMV - revenue.actualGMV, 0);
+  const neededPerDay = remainingDays > 0 ? Math.round(gap / remainingDays) : 0;
+  const onTrack = projectedPct >= 100;
+  const close   = projectedPct >= 90 && projectedPct < 100;
+  const toneText = onTrack ? 'text-green-600' : close ? 'text-amber-600' : 'text-red-600';
+  const toneBox  = onTrack ? 'bg-green-50 text-green-800' : close ? 'bg-amber-50 text-amber-800' : 'bg-red-50 text-red-800';
+
+  return (
+    <div className="glass-panel p-5">
+      <h3 className="font-semibold text-navy-800 text-sm font-bold mb-1">Cảnh báo &amp; Dự báo thông minh</h3>
+      <p className="text-[13px] text-navy-600 mb-4">Dựa trên nhịp độ bán {daysWithData} ngày đầu tháng</p>
+
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="rounded-md border border-line p-4 bg-cream/40">
+          <div className="text-[13px] text-navy-600 mb-1">Dự báo cuối tháng</div>
+          <div className={cn('text-xl font-bold', toneText)}>{vndShort(projected)} đ</div>
+          <div className="text-[13px] text-navy-600 mt-1">≈ {projectedPct}% mục tiêu</div>
+        </div>
+        <div className="rounded-md border border-line p-4 bg-cream/40">
+          <div className="text-[13px] text-navy-600 mb-1">Cần bán mỗi ngày để đạt target</div>
+          <div className="text-xl font-bold text-navy-800">{vndShort(neededPerDay)} đ</div>
+          <div className="text-[13px] text-navy-600 mt-1">trong {remainingDays} ngày còn lại</div>
+        </div>
+        <div className="rounded-md border border-line p-4 bg-cream/40">
+          <div className="text-[13px] text-navy-600 mb-1">Nhịp độ hiện tại (TB/ngày)</div>
+          <div className="text-xl font-bold text-navy-800">{vndShort(Math.round(avgPerDay))} đ</div>
+          <div className="text-[13px] text-navy-600 mt-1">{neededPerDay > avgPerDay ? 'cần tăng tốc' : 'đang giữ tốt nhịp'}</div>
+        </div>
+      </div>
+
+      <div className={cn('mt-4 rounded-md px-4 py-3 text-sm flex items-start gap-2', toneBox)}>
+        <AlertCircle strokeWidth={1.75} className="w-4 h-4 mt-0.5 shrink-0" />
+        <span>
+          {onTrack
+            ? `Đang vượt nhịp — theo đà này sẽ đạt khoảng ${projectedPct}% mục tiêu cuối tháng.`
+            : close
+              ? `Sát mục tiêu (dự báo ${projectedPct}%). Cần bán ${vndShort(neededPerDay)} đ/ngày trong ${remainingDays} ngày tới để cán đích.`
+              : `Đang chậm so với mục tiêu (dự báo ${projectedPct}%). Cần đẩy mạnh ${vndShort(neededPerDay)} đ/ngày — cao hơn nhịp hiện tại ${vndShort(Math.round(avgPerDay))} đ/ngày.`}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+function Kpi({ icon, label, value, sub, valueClass, onClick }: {
+  icon: React.ReactNode; label: string; value: string; sub: string; valueClass: string; onClick?: () => void;
+}) {
+  return (
+    <div onClick={onClick}
+      className={cn('glass-panel p-5 transition-all duration-200', onClick && 'cursor-pointer hover:shadow-card-hover hover:-translate-y-0.5')}>
+      <div className="flex justify-between items-start">
+        <span className="text-[12px] font-semibold text-navy-600 leading-tight">{label}</span>
+        <span className="bg-navy-50 w-8 h-8 rounded-md flex items-center justify-center border border-line text-navy-600 shrink-0">{icon}</span>
+      </div>
+      <div className={cn('text-2xl font-bold font-display mt-4 tracking-tightish', valueClass)}>{value}</div>
+      <div className="text-[12px] text-navy-600 mt-1.5 flex items-center gap-1.5">
+        <span className="w-1.5 h-1.5 rounded-full bg-navy-300" />{sub}
+      </div>
+    </div>
+  );
+}
+
+function StatusRow({ label, ok }: { label: string; ok: boolean }) {
+  return (
+    <div className={cn('flex items-center justify-between px-3 py-2 rounded-md border text-xs', ok ? 'bg-green-50 border-green-200' : 'bg-cream border-line')}>
+      <span className="text-navy-700 font-medium truncate">{label}</span>
+      {ok ? (
+        <span className="flex items-center gap-1 text-green-600 font-semibold shrink-0"><CheckCircle2 strokeWidth={1.75} className="w-3 h-3" /> OK</span>
+      ) : (
+        <span className="flex items-center gap-1 text-navy-600 shrink-0"><XCircle strokeWidth={1.75} className="w-3 h-3" /> Chưa cấu hình</span>
+      )}
+    </div>
+  );
+}
