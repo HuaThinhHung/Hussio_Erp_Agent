@@ -1,19 +1,12 @@
 import type { ChatApiResponse } from '@/types';
 
 /**
- * Suy ra địa chỉ backend.
- * - Khi mở app từ máy/điện thoại khác trong công ty (LAN) → gọi backend ở CÙNG host
- *   với trang web (vd http://192.168.1.50:3001), không phải localhost của máy người xem.
- * - Nếu NEXT_PUBLIC_BACKEND_URL được set tới 1 địa chỉ thật (không phải localhost) → tôn trọng nó.
+ * Gọi backend theo SAME-ORIGIN (qua Next rewrites trong next.config.mjs → backend 3001).
+ * → Chỉ cần MỘT địa chỉ là chạy đủ: localhost, LAN, tunnel (trycloudflare), hay tên miền.
+ * Nếu NEXT_PUBLIC_BACKEND_URL trỏ tới 1 host THẬT (không phải localhost) thì tôn trọng nó.
  */
-function resolveBackendUrl(): string {
-  const env = process.env.NEXT_PUBLIC_BACKEND_URL;
-  if (typeof window === 'undefined') return env || 'http://localhost:3001';
-  if (env && !/localhost|127\.0\.0\.1/.test(env)) return env;
-  return `${window.location.protocol}//${window.location.hostname}:3001`;
-}
-
-const BACKEND_URL = resolveBackendUrl();
+const ENV_BACKEND = process.env.NEXT_PUBLIC_BACKEND_URL || '';
+const BACKEND_URL = /^https?:\/\/(localhost|127\.0\.0\.1)/.test(ENV_BACKEND) ? '' : ENV_BACKEND;
 const BASE = `${BACKEND_URL}/api`;
 
 // ─── Mã truy cập (khi bật APP_ACCESS_CODE ở backend) ──────
