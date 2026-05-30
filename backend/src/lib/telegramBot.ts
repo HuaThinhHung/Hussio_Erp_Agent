@@ -16,8 +16,16 @@ function fmtShort(n: number): string {
 
 // ─── Config ──────────────────────────────────────────────────
 const TOKEN        = process.env.TELEGRAM_BOT_TOKEN;
-const AUTH_CHAT_ID = Number(process.env.TELEGRAM_CHAT_ID);
-const TELEGRAM_API = `https://api.telegram.org/bot${TOKEN}`;
+// Cho phép NHIỀU chat: TELEGRAM_CHAT_ID có thể là danh sách ngăn cách dấu phẩy
+// (vd: "123456789,-1001234567890" = chat riêng + nhóm). Trống = cho phép mọi chat.
+const AUTH_CHAT_IDS = (process.env.TELEGRAM_CHAT_ID || '')
+  .split(',').map((s) => Number(s.trim())).filter((n) => !isNaN(n) && n !== 0);
+const TELEGRAM_API  = `https://api.telegram.org/bot${TOKEN}`;
+let   botUsername   = '';   // điền sau getMe — để bỏ @mention trong nhóm
+
+function isAuthed(chatId: number): boolean {
+  return AUTH_CHAT_IDS.length === 0 || AUTH_CHAT_IDS.includes(chatId);
+}
 
 // Per-chat conversation history (capped at 20 messages)
 const histories = new Map<number, ChatMessage[]>();
@@ -262,7 +270,7 @@ async function handleMessage(chatId: number, userText: string) {
 
 type TgUpdate = {
   update_id: number;
-  message?: { chat: { id: number }; text?: string };
+  message?: { chat: { id: number; type?: string }; text?: string };
   callback_query?: {
     id: string;
     data?: string;
@@ -288,7 +296,7 @@ async function pollLoop() {
           const cbChatId = cb.message?.chat?.id;
           const data     = cb.data ?? '';
           if (!cbChatId) continue;
-          if (AUTH_CHAT_ID && cbChatId !== AUTH_CHAT_ID) continue;
+          if (!isAuthed(cbChatId)) continue;
           try {
             if (data.startsWith('ch:')) {
               const ch = data.slice(3) as ChannelKey;
@@ -309,9 +317,20 @@ async function pollLoop() {
 
         const chatId = msg.chat.id;
         const text   = msg.text.trim();
+        const cmd    = text.split(/\s+/)[0].split('@')[0].toLowerCase(); // /report@bot → /report
+
+        // ── /id — lấy Chat ID (để thêm nhóm vào TELEGRAM_CHAT_ID). Hoạt động ở MỌI chat ──
+        if (cmd === '/id') {
+          await sendReply(chatId,
+            `🆔 *Chat ID:* \`${chatId}\`\n` +
+            `Loại: ${msg.chat.type ?? '?'}\n\n` +
+            `Thêm ID này vào \`TELEGRAM_CHAT_ID\` (file backend/.env, ngăn cách bằng dấu phẩy) rồi khởi động lại backend để bot hoạt động ở đây.`
+          );
+          continue;
+        }
 
         // ── Built-in commands ────────────────────────────────
-        if (text === '/start') {
+        if (cmd === '/start') {
           await sendReply(chatId,
             '👋 *HUSSIO ERP Agent đã sẵn sàng!*\n\n' +
             'Tôi có thể giúp anh:\n' +
@@ -328,14 +347,14 @@ async function pollLoop() {
           continue;
         }
 
-        if (text === '/clear') {
+        if (cmd === '/clear') {
           histories.delete(chatId);
           await sendReply(chatId, '✅ Đã xoá lịch sử cuộc trò chuyện.');
           continue;
         }
 
         // /report — gửi báo cáo trực tiếp KHÔNG cần Claude API
-        if (text === '/report') {
+        if (cmd === '/report') {
           await sendTyping(chatId);
           try {
             await sendWithKeyboard(chatId, await buildDirectReport());
@@ -345,14 +364,23 @@ async function pollLoop() {
           continue;
         }
 
-        // Auth check — only respond to authorised chat
-        if (AUTH_CHAT_ID && chatId !== AUTH_CHAT_ID) {
-          logger.warn(`[Telegram] Ignoring message from unauthorised chat ${chatId}`);
+        // Chat chưa được cấp phép → bỏ qua (gõ /id trong chat đó để lấy ID thêm vào .env)
+        if (!isAuthed(chatId)) {
+          logger.warn(`[Telegram] Bỏ qua tin từ chat chưa cấp phép ${chatId} (loại ${msg.chat.type ?? '?'}). Gõ /id trong chat đó để lấy ID.`);
+          continue;
+        }
+
+        // Trong nhóm: bỏ @mention bot khỏi câu hỏi
+        let question = text;
+        if (botUsername) question = question.replace(new RegExp('@' + botUsername, 'ig'), '').trim();
+        // Chỉ @bot mà không có nội dung → chào nhẹ (tránh đưa chuỗi rỗng cho AI)
+        if (!question) {
+          await sendReply(chatId, 'Dạ em đây 👋 Anh hỏi gì về kho / doanh thu, hoặc gõ /report để xem báo cáo nhanh ạ.');
           continue;
         }
 
         // Fire-and-forget (non-blocking)
-        handleMessage(chatId, text).catch(err =>
+        handleMessage(chatId, question).catch(err =>
           logger.error('[Telegram] Unhandled error in handleMessage:', err)
         );
       }
@@ -369,12 +397,18 @@ async function pollLoop() {
 // ─── Public API ───────────────────────────────────────────────
 
 export function startTelegramBot(): void {
-  if (!TOKEN || !AUTH_CHAT_ID) {
-    logger.info('[Telegram] TOKEN hoặc CHAT_ID chưa cấu hình, bỏ qua polling.');
+  if (!TOKEN) {
+    logger.info('[Telegram] TOKEN chưa cấu hình, bỏ qua polling.');
     return;
   }
   running = true;
-  logger.info('[Telegram] 🤖 Bot polling bắt đầu — chờ tin nhắn...');
+  // Lấy @username để bỏ mention trong nhóm
+  callTg('getMe').then((r) => {
+    const u = (r as { result?: { username?: string } })?.result?.username;
+    if (u) { botUsername = u; logger.info(`[Telegram] Bot @${u} sẵn sàng.`); }
+  }).catch(() => {});
+  const scope = AUTH_CHAT_IDS.length ? `${AUTH_CHAT_IDS.length} chat được cấp phép` : 'MỌI chat (chưa giới hạn — nên đặt TELEGRAM_CHAT_ID)';
+  logger.info(`[Telegram] 🤖 Bot polling bắt đầu — ${scope}.`);
   pollLoop().catch(err => logger.error('[Telegram] Fatal polling error:', err));
 }
 
@@ -383,14 +417,16 @@ export function stopTelegramBot(): void {
   logger.info('[Telegram] Bot polling dừng.');
 }
 
-/** Gửi báo cáo trực tiếp từ bên ngoài (dùng cho scheduler hoặc frontend trigger) */
+/** Gửi báo cáo trực tiếp tới TẤT CẢ chat được cấp phép (scheduler / frontend trigger) */
 export async function sendDirectReport(): Promise<void> {
-  if (!TOKEN || !AUTH_CHAT_ID) return;
+  if (!TOKEN || AUTH_CHAT_IDS.length === 0) return;
   const report = await buildDirectReport();
-  await axios.post(`${TELEGRAM_API}/sendMessage`, {
-    chat_id:     AUTH_CHAT_ID,
-    text:        report,
-    parse_mode:  'Markdown',
-    reply_markup: REPORT_KEYBOARD,
-  }, { timeout: 10_000 });
+  for (const chatId of AUTH_CHAT_IDS) {
+    await axios.post(`${TELEGRAM_API}/sendMessage`, {
+      chat_id:     chatId,
+      text:        report,
+      parse_mode:  'Markdown',
+      reply_markup: REPORT_KEYBOARD,
+    }, { timeout: 10_000 }).catch((e) => logger.warn(`[Telegram] Gửi báo cáo tới ${chatId} lỗi: ${(e as Error).message}`));
+  }
 }

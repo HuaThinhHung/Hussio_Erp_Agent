@@ -9,23 +9,26 @@ import { logger } from '../lib/logger';
 import { StockItem } from '../types';
 
 const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN;
-const TELEGRAM_CHAT_ID   = process.env.TELEGRAM_CHAT_ID;
+// Hỗ trợ nhiều chat (chat riêng + nhóm), ngăn cách dấu phẩy
+const TELEGRAM_CHAT_IDS  = (process.env.TELEGRAM_CHAT_ID || '').split(',').map((s) => s.trim()).filter(Boolean);
 
 // ─── Helpers ────────────────────────────────────────────
 
 async function sendTelegram(message: string) {
-  if (!TELEGRAM_BOT_TOKEN || !TELEGRAM_CHAT_ID) {
+  if (!TELEGRAM_BOT_TOKEN || TELEGRAM_CHAT_IDS.length === 0) {
     logger.debug('[Telegram] Token/ChatID chưa cấu hình, bỏ qua gửi tin.');
     return;
   }
-  try {
-    await axios.post(
-      `https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`,
-      { chat_id: TELEGRAM_CHAT_ID, text: message, parse_mode: 'Markdown' },
-      { timeout: 10000 }
-    );
-  } catch (error) {
-    logger.error('[Telegram] Gửi tin thất bại:', error);
+  for (const chatId of TELEGRAM_CHAT_IDS) {
+    try {
+      await axios.post(
+        `https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`,
+        { chat_id: chatId, text: message, parse_mode: 'Markdown' },
+        { timeout: 10000 }
+      );
+    } catch (error) {
+      logger.error(`[Telegram] Gửi tin tới ${chatId} thất bại:`, error);
+    }
   }
 }
 
