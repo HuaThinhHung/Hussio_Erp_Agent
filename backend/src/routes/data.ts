@@ -96,6 +96,35 @@ router.get('/inventory-analysis', async (_req: Request, res: Response) => {
   }
 });
 
+/** GET /api/data/inventory-full — toàn bộ SKU (slim) từ snapshot tồn kho gần nhất */
+router.get('/inventory-full', async (_req: Request, res: Response) => {
+  try {
+    const snap = await getLatestInventorySnapshot();
+    if (!snap?.inventory) {
+      return res.json({ success: true, data: null, message: 'Chưa có dữ liệu tồn kho. Quét Q-ERP trước.' });
+    }
+    const inv = snap.inventory;
+    return res.json({
+      success: true,
+      data: {
+        scrapedAt:      snap.scrapedAt,
+        warehouseCode:  inv.warehouseCode,
+        totalSkus:      inv.totalSkus,
+        totalQty:       inv.totalQty,
+        totalAvailable: inv.totalAvailable,
+        totalOnway:     inv.totalOnway,
+        lowStockCount:  inv.lowStockCount,
+        hotCount:       inv.hotCount,
+        newCount:       inv.newCount,
+        slowCount:      inv.slowCount,
+        items:          (inv.items ?? []).map(slimItem),
+      },
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, error: (error as Error).message });
+  }
+});
+
 /** GET /api/data/purchase-advisory — gợi ý nhập/xả hàng (tính bằng công thức, không cần AI) */
 router.get('/purchase-advisory', async (_req: Request, res: Response) => {
   try {

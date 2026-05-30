@@ -349,6 +349,17 @@ export interface InventoryAnalysis {
 export const getInventoryAnalysis = () =>
   apiFetch<{ success: boolean; data: InventoryAnalysis | null; message?: string }>('/data/inventory-analysis').catch(() => null);
 
+export interface InventoryFull {
+  scrapedAt: string;
+  warehouseCode: string;
+  totalSkus: number; totalQty: number; totalAvailable: number; totalOnway: number;
+  lowStockCount: number; hotCount: number; newCount: number; slowCount: number;
+  items: AnalysisItem[];
+}
+
+export const getInventoryFull = () =>
+  apiFetch<{ success: boolean; data: InventoryFull | null; message?: string }>('/data/inventory-full').catch(() => null);
+
 export const scrapeInventoryNow = () =>
   post<{ success: boolean; data?: unknown; error?: string }>('/data/scrape');
 

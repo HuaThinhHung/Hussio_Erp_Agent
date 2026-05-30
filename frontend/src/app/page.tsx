@@ -11,8 +11,7 @@ import InventoryTab from '@/components/dashboard/InventoryTab';
 import OrdersTab from '@/components/dashboard/OrdersTab';
 import InboundTab from '@/components/dashboard/InboundTab';
 import { useChat } from '@/hooks/useChat';
-import { checkHealth } from '@/lib/api';
-import { StockItem } from '@/types';
+import { checkHealth, getInventoryAnalysis } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { MessageSquare, ArrowLeftRight } from 'lucide-react';
 
@@ -42,6 +41,13 @@ export default function HomePage() {
     return () => clearInterval(interval);
   }, []);
 
+  // Số SKU sắp hết cho chỉ số header (độc lập tab đang mở)
+  useEffect(() => {
+    getInventoryAnalysis().then((res) => {
+      if (res?.success && res.data) setLowStockCount(res.data.lowStockCount);
+    });
+  }, []);
+
   // Auto-scroll chat to bottom
   useEffect(() => {
     chatBottomRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -49,15 +55,9 @@ export default function HomePage() {
 
   // Handler for link click delegation inside the AI Chat responses
   const handleChatLinkClick = (type: 'product' | 'order' | 'asn', value: string) => {
-    if (type === 'product') {
-      setActiveTab('inventory');
-      setInventorySearch(value);
-    } else if (type === 'order') {
-      setActiveTab('orders');
-      setOrdersSearch(value);
-    } else if (type === 'asn') {
-      setActiveTab('inbound');
-    }
+    // Chỉ còn tab Tồn Kho — mọi link mở tra cứu tồn kho (search nếu là sản phẩm)
+    setActiveTab('inventory');
+    if (type === 'product') setInventorySearch(value);
   };
 
   // Helper to pass quick prompts from buttons on WMS tabs directly to chat
@@ -66,9 +66,8 @@ export default function HomePage() {
     sendUserMessage(promptText);
   };
 
-  // Keep track of low stock alerts from WMS inventory tab
-  const handleInventoryLoaded = (items: StockItem[]) => {
-    const lowCount = items.filter(item => item.availableQty <= 15).length;
+  // Low-stock count đến từ snapshot tồn kho thật (InventoryTab gọi lại)
+  const handleInventoryLoaded = (lowCount: number) => {
     setLowStockCount(lowCount);
   };
 
@@ -186,22 +185,12 @@ export default function HomePage() {
             {/* Quick tab indicator metrics */}
             <div className="flex gap-4 items-center">
               <div className="text-right hidden sm:block">
-                <span className="text-[12px] text-navy-600 block font-semibold">Tồn kho cảnh báo</span>
+                <span className="text-[12px] text-navy-600 block font-semibold">SKU sắp hết</span>
                 <span className={cn(
                   'text-xs font-bold',
                   lowStockCount > 0 ? 'text-amber-600' : 'text-green-600'
                 )}>
-                  {lowStockCount} SKU
-                </span>
-              </div>
-              <div className="w-px h-6 bg-line hidden sm:block" />
-              <div className="text-right hidden sm:block">
-                <span className="text-[12px] text-navy-600 block font-semibold">Đơn chờ xuất</span>
-                <span className={cn(
-                  'text-xs font-bold',
-                  pendingOrdersCount > 0 ? 'text-burgundy' : 'text-navy-600'
-                )}>
-                  {pendingOrdersCount} Đơn
+                  {lowStockCount} mã
                 </span>
               </div>
             </div>

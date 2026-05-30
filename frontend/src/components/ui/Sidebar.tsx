@@ -5,8 +5,6 @@ import {
   Package,
   Boxes,
   ShoppingCart,
-  Truck,
-  ArrowDownLeft,
   Activity,
   Send,
   ChevronRight,
@@ -20,12 +18,10 @@ interface SidebarProps {
 }
 
 const NAV = [
-  { id: 'dashboard', label: 'Tổng Quan',      sub: 'Dashboard & KPI',      icon: LayoutDashboard },
-  { id: 'analysis',  label: 'Phân Tích Hàng', sub: 'Hot · chậm · sắp hết', icon: Boxes },
-  { id: 'advisor',   label: 'Gợi Ý Nhập Hàng', sub: 'Nên nhập · nên xả',   icon: ShoppingCart },
-  { id: 'inventory', label: 'Tồn Kho WMS',    sub: 'Kiểm tra hàng hoá',    icon: Package },
-  { id: 'orders',    label: 'Đơn Xuất Kho',   sub: 'Outbound WAIT_SHIP',   icon: Truck },
-  { id: 'inbound',   label: 'Nhập Kho ASN',   sub: 'Tiếp nhận hàng về',    icon: ArrowDownLeft },
+  { id: 'dashboard', label: 'Tổng Quan',       sub: 'Doanh thu & KPI',      icon: LayoutDashboard },
+  { id: 'analysis',  label: 'Phân Tích Hàng',  sub: 'Hot · chậm · sắp hết', icon: Boxes },
+  { id: 'advisor',   label: 'Gợi Ý Nhập Hàng', sub: 'Nên nhập · nên xả',    icon: ShoppingCart },
+  { id: 'inventory', label: 'Tồn Kho WMS',     sub: 'Tra cứu từng mã',      icon: Package },
 ];
 
 export default function Sidebar({ activeTab, setActiveTab, serverOnline }: SidebarProps) {
@@ -76,9 +72,9 @@ export default function Sidebar({ activeTab, setActiveTab, serverOnline }: Sideb
 
         <p className="text-[11px] text-navy-400 font-bold px-2 mb-2">Truy cập nhanh</p>
         {[
-          { label: 'Báo cáo tồn kho',   tab: 'dashboard', dot: 'bg-powder' },
-          { label: 'Tồn kho cảnh báo',  tab: 'inventory', dot: 'bg-amber-400' },
-          { label: 'Đơn chờ xuất',      tab: 'orders',    dot: 'bg-sky-400' },
+          { label: 'Tổng quan doanh thu', tab: 'dashboard', dot: 'bg-powder' },
+          { label: 'Hàng sắp hết',        tab: 'inventory', dot: 'bg-amber-400' },
+          { label: 'Gợi ý nhập hàng',     tab: 'advisor',   dot: 'bg-emerald-400' },
         ].map((item) => (
           <button
             key={item.tab}
