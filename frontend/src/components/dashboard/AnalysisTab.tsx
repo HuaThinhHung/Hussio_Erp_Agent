@@ -3,11 +3,11 @@
 import { useState, useEffect } from 'react';
 import {
   RefreshCw, RotateCw, Sparkles, Flame, Sprout, Snowflake, AlertTriangle,
-  Boxes, Wallet, PackageX, TrendingUp,
+  Boxes, Wallet, PackageX, TrendingUp, DollarSign, Percent, BarChart3, AlertCircle,
 } from 'lucide-react';
 import {
-  getInventoryAnalysis, scrapeInventoryNow,
-  InventoryAnalysis, AnalysisItem, StockTag,
+  getInventoryAnalysis, scrapeInventoryNow, getProfitLoss,
+  InventoryAnalysis, AnalysisItem, StockTag, ProfitLoss,
 } from '@/lib/api';
 import QerpConnect from './QerpConnect';
 import { cn } from '@/lib/utils';
@@ -37,14 +37,19 @@ const TAG_META: Record<StockTag, { label: string; cls: string; dot: string }> = 
 
 export default function AnalysisTab({ onAskAI }: AnalysisTabProps) {
   const [data, setData]       = useState<InventoryAnalysis | null>(null);
+  const [plData, setPlData]   = useState<ProfitLoss | null>(null);
   const [loading, setLoading] = useState(true);
   const [scraping, setScraping] = useState(false);
   const [toast, setToast]     = useState('');
 
   const fetchData = async (quiet = false) => {
     if (!quiet) setLoading(true);
-    const res = await getInventoryAnalysis();
+    const [res, plRes] = await Promise.all([
+      getInventoryAnalysis(),
+      getProfitLoss()
+    ]);
     if (res?.success) setData(res.data);
+    if (plRes?.success) setPlData(plRes.data);
     if (!quiet) setLoading(false);
   };
 

@@ -12,8 +12,10 @@ import { collectAll, collectInventory, collectRevenue } from '../services/collec
 import { runAiAnalysis } from '../services/analysisService';
 import { scrapeInventory, hasQerpAuth } from '../lib/qerpScraper';
 import { startQerpLogin, getLoginState } from '../services/qerpLoginService';
+import { buildPurchaseAdvisory } from '../services/advisorService';
 import {
   getLatestSnapshot,
+  getLatestInventorySnapshot,
   getSnapshot,
   getRecentSnapshots,
   listSnapshotDates,
@@ -84,11 +86,24 @@ router.get('/latest', async (_req: Request, res: Response) => {
 /** GET /api/data/inventory-analysis — phân loại hàng hoá (hot/new/chậm/sắp hết + vốn đọng) */
 router.get('/inventory-analysis', async (_req: Request, res: Response) => {
   try {
-    const snap = await getLatestSnapshot();
+    const snap = await getLatestInventorySnapshot();
     if (!snap?.inventory) {
       return res.json({ success: true, data: null, message: 'Chưa có dữ liệu tồn kho. Chạy quét Q-ERP trước.' });
     }
     return res.json({ success: true, data: { scrapedAt: snap.scrapedAt, ...buildInventoryAnalysis(snap.inventory) } });
+  } catch (error) {
+    return res.status(500).json({ success: false, error: (error as Error).message });
+  }
+});
+
+/** GET /api/data/purchase-advisory — gợi ý nhập/xả hàng (tính bằng công thức, không cần AI) */
+router.get('/purchase-advisory', async (_req: Request, res: Response) => {
+  try {
+    const data = await buildPurchaseAdvisory();
+    if (!data) {
+      return res.json({ success: true, data: null, message: 'Chưa có dữ liệu tồn kho. Quét Q-ERP trước.' });
+    }
+    return res.json({ success: true, data });
   } catch (error) {
     return res.status(500).json({ success: false, error: (error as Error).message });
   }
@@ -176,7 +191,7 @@ router.post('/analyze', async (_req: Request, res: Response) => {
 /** GET /api/data/qerp-status — trạng thái kết nối Q-ERP + lần quét gần nhất */
 router.get('/qerp-status', async (_req: Request, res: Response) => {
   try {
-    const snap  = await getLatestSnapshot();
+    const snap  = await getLatestInventorySnapshot();
     const login = getLoginState();
     res.json({
       success: true,

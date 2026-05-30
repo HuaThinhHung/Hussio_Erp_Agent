@@ -10,8 +10,8 @@ import {
   CheckCircle2, XCircle, AlertCircle, RotateCw,
 } from 'lucide-react';
 import {
-  getSystemStatus, triggerTelegramReport, getRevenueLive, getDataLatest, collectDataNow, getProfitLoss, runAiAnalysisApi, getMonthlyTrend,
-  ApiStatusData, RevenueData, DaySnapshot, ProfitLoss, MonthlyTrendPoint,
+  getSystemStatus, triggerTelegramReport, getRevenueLive, getDataLatest, collectDataNow, getProfitLoss, runAiAnalysisApi, getMonthlyTrend, getInventoryAnalysis,
+  ApiStatusData, RevenueData, DaySnapshot, ProfitLoss, MonthlyTrendPoint, InventoryAnalysis,
 } from '@/lib/api';
 import { cn } from '@/lib/utils';
 
@@ -42,6 +42,7 @@ export default function DashboardTab({ onAskAI, onSwitchTab }: DashboardTabProps
   const [pl, setPl]             = useState<ProfitLoss | null>(null);
   const [trend, setTrend]       = useState<MonthlyTrendPoint[]>([]);
   const [snapshot, setSnapshot] = useState<DaySnapshot | null>(null);
+  const [inv, setInv]           = useState<InventoryAnalysis | null>(null);
   const [apiStatus, setApiStatus] = useState<ApiStatusData | null>(null);
   const [loading, setLoading]   = useState(true);
   const [collecting, setCollecting] = useState(false);
@@ -52,12 +53,13 @@ export default function DashboardTab({ onAskAI, onSwitchTab }: DashboardTabProps
 
   const fetchAll = async (quiet = false) => {
     if (!quiet) setLoading(true);
-    const [rev, plRes, trendRes, snap, st] = await Promise.allSettled([getRevenueLive(), getProfitLoss(), getMonthlyTrend(), getDataLatest(), getSystemStatus()]);
+    const [rev, plRes, trendRes, snap, st, invRes] = await Promise.allSettled([getRevenueLive(), getProfitLoss(), getMonthlyTrend(), getDataLatest(), getSystemStatus(), getInventoryAnalysis()]);
     if (rev.status === 'fulfilled' && rev.value?.success)  setRevenue(rev.value.data);
     if (plRes.status === 'fulfilled' && plRes.value?.success) setPl(plRes.value.data);
     if (trendRes.status === 'fulfilled' && trendRes.value?.success) setTrend(trendRes.value.data);
     if (snap.status === 'fulfilled' && snap.value?.success) setSnapshot(snap.value.data);
     if (st.status === 'fulfilled' && st.value?.success)     setApiStatus(st.value.data);
+    if (invRes.status === 'fulfilled' && invRes.value?.success) setInv(invRes.value.data);
     setLastSync(new Date());
     if (!quiet) setLoading(false);
   };
@@ -172,9 +174,9 @@ export default function DashboardTab({ onAskAI, onSwitchTab }: DashboardTabProps
           sub={remaining > 0 ? 'Cần thêm để đạt target' : 'Đã đạt mục tiêu'}
           valueClass={remaining > 0 ? 'text-amber-600' : 'text-green-600'} />
         <Kpi icon={<Package strokeWidth={1.75} className="w-4 h-4" />} label="Tồn kho SKU"
-          value={loading ? '—' : String(snapshot?.inventory?.totalSkus ?? 0)}
-          sub={snapshot?.inventory ? `${snapshot.inventory.lowStockCount} cảnh báo` : 'Chưa có scraper'}
-          valueClass="text-navy-800" onClick={() => onSwitchTab('inventory')} />
+          value={loading ? '—' : (inv?.totalSkus ?? snapshot?.inventory?.totalSkus ?? 0).toLocaleString('vi-VN')}
+          sub={inv ? `${inv.lowStockCount} sắp hết · ${inv.slowCount} bán chậm` : (snapshot?.inventory ? `${snapshot.inventory.lowStockCount} cảnh báo` : 'Chưa có dữ liệu kho')}
+          valueClass="text-navy-800" onClick={() => onSwitchTab('analysis')} />
       </div>
 
       {/* ── % Target bar ──────────────────────────────────── */}

@@ -4,6 +4,7 @@ import {
   LayoutDashboard,
   Package,
   Boxes,
+  ShoppingCart,
   Truck,
   ArrowDownLeft,
   Activity,
@@ -19,11 +20,12 @@ interface SidebarProps {
 }
 
 const NAV = [
-  { id: 'dashboard', label: 'Tổng Quan',     sub: 'Dashboard & KPI',     icon: LayoutDashboard },
+  { id: 'dashboard', label: 'Tổng Quan',      sub: 'Dashboard & KPI',      icon: LayoutDashboard },
   { id: 'analysis',  label: 'Phân Tích Hàng', sub: 'Hot · chậm · sắp hết', icon: Boxes },
-  { id: 'inventory', label: 'Tồn Kho WMS',   sub: 'Kiểm tra hàng hoá',   icon: Package },
-  { id: 'orders',    label: 'Đơn Xuất Kho',  sub: 'Outbound WAIT_SHIP',  icon: Truck },
-  { id: 'inbound',   label: 'Nhập Kho ASN',  sub: 'Tiếp nhận hàng về',   icon: ArrowDownLeft },
+  { id: 'advisor',   label: 'Gợi Ý Nhập Hàng', sub: 'Nên nhập · nên xả',   icon: ShoppingCart },
+  { id: 'inventory', label: 'Tồn Kho WMS',    sub: 'Kiểm tra hàng hoá',    icon: Package },
+  { id: 'orders',    label: 'Đơn Xuất Kho',   sub: 'Outbound WAIT_SHIP',   icon: Truck },
+  { id: 'inbound',   label: 'Nhập Kho ASN',   sub: 'Tiếp nhận hàng về',    icon: ArrowDownLeft },
 ];
 
 export default function Sidebar({ activeTab, setActiveTab, serverOnline }: SidebarProps) {

@@ -22,6 +22,8 @@ backend/data/qerp-profile/
 backend/data/snapshots/
 backend/data/qerp-raw.json
 backend/data/qerp-auth.json
+backend/data/*.png
+backend/data/qerp-debug.png
 
 # Local env files (contain keys/passwords)
 .env

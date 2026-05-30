@@ -369,3 +369,33 @@ export const getQerpStatus = () =>
 
 export const startQerpLoginApi = () =>
   post<{ success: boolean; data: { state: string; message: string } }>('/data/qerp-login');
+
+// ════════════════════════════════════════════════════════
+// GỢI Ý NHẬP HÀNG — Purchasing Advisor (tính bằng công thức)
+// ════════════════════════════════════════════════════════
+
+export type AdvisorAction = 'BUY_URGENT' | 'BUY' | 'HOLD' | 'WATCH' | 'LIQUIDATE';
+
+export interface AdvisorItem {
+  productCode: string; productName: string; color?: string; size?: string;
+  availableQty: number; onwayQty: number; avgDailySales: number; sold30: number;
+  daysLeft: number; ageDays: number; costPrice: number; stockValue: number;
+  action: AdvisorAction; suggestedQty: number; buyValue: number; reason: string;
+}
+
+export interface PurchaseAdvisory {
+  generatedAt: string | null;
+  params: { leadTimeDays: number; safetyDays: number; targetCoverDays: number };
+  kpi: {
+    buyCount: number; buyValue: number;
+    liquidateCount: number; liquidateValue: number;
+    watchCount: number; holdCount: number;
+    totalStockValue: number; deadStockValue: number;
+    monthlyCogs: number; turnover: number;
+  };
+  buyList: AdvisorItem[];
+  liquidateList: AdvisorItem[];
+}
+
+export const getPurchaseAdvisory = () =>
+  apiFetch<{ success: boolean; data: PurchaseAdvisory | null; message?: string }>('/data/purchase-advisory').catch(() => null);

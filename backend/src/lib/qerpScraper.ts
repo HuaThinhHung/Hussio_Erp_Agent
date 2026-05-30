@@ -37,8 +37,10 @@ export async function hasQerpAuth(): Promise<boolean> {
 export async function launchQerpContext(headless: boolean): Promise<BrowserContext> {
   const opts = {
     headless,
-    viewport: null,
-    args: ['--disable-blink-features=AutomationControlled', '--start-maximized'],
+    viewport: headless ? { width: 1366, height: 768 } : null,
+    args: headless 
+      ? ['--disable-blink-features=AutomationControlled', '--no-sandbox', '--disable-setuid-sandbox'] 
+      : ['--disable-blink-features=AutomationControlled', '--start-maximized'],
   };
   try {
     return await chromium.launchPersistentContext(QERP_PROFILE_DIR, { ...opts, channel: 'chrome' });
@@ -210,8 +212,9 @@ export async function scrapeInventory(): Promise<InventoryData> {
     throw new Error('Chưa có phiên đăng nhập Q-ERP. Chạy 1 lần:  npm run qerp:login');
   }
 
-  // Headed (hiện cửa sổ) vì QianYi chặn chế độ chạy ngầm (headless → trang trắng).
-  const ctx = await launchQerpContext(false);
+  // Cho phép chạy headless qua cấu hình QERP_HEADLESS
+  const headless = process.env.QERP_HEADLESS === 'true';
+  const ctx = await launchQerpContext(headless);
   try {
     const page = ctx.pages()[0] ?? await ctx.newPage();
 
@@ -273,3 +276,29 @@ export async function scrapeInventory(): Promise<InventoryData> {
     await ctx.close();
   }
 }
+
+/**
+ * Kiểm tra xem session cookie trong qerp-profile còn hạn hay đã hết hạn.
+ * Thực hiện bằng cách chạy trình duyệt ẩn danh (headless), truy cập trang tồn kho.
+ * Nếu bị redirect sang trang login/register thì coi như phiên đã chết.
+ */
+export async function validateCookieHealth(): Promise<{ valid: boolean; error?: string }> {
+  if (!(await hasQerpAuth())) {
+    return { valid: false, error: 'Chưa từng đăng nhập (thư mục profile trống).' };
+  }
+  const ctx = await launchQerpContext(true); // Luôn chạy ẩn danh khi kiểm tra sức khoẻ cookie
+  try {
+    const page = ctx.pages()[0] ?? await ctx.newPage();
+    await page.goto(INVENTORY_URL, { waitUntil: 'domcontentloaded', timeout: 30_000 });
+    const url = page.url();
+    if (/\/login/.test(url) || /\/register/.test(url) || url.includes('qianyierp.com/login')) {
+      return { valid: false, error: 'Phiên đăng nhập đã hết hạn (bị chuyển hướng về trang login).' };
+    }
+    return { valid: true };
+  } catch (e) {
+    return { valid: false, error: `Lỗi kết nối hoặc timeout: ${(e as Error).message}` };
+  } finally {
+    await ctx.close();
+  }
+}
+

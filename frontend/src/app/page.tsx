@@ -6,6 +6,7 @@ import ChatInput from '@/components/chat/ChatInput';
 import ChatMessage from '@/components/chat/ChatMessage';
 import DashboardTab from '@/components/dashboard/DashboardTab';
 import AnalysisTab from '@/components/dashboard/AnalysisTab';
+import AdvisorTab from '@/components/dashboard/AdvisorTab';
 import InventoryTab from '@/components/dashboard/InventoryTab';
 import OrdersTab from '@/components/dashboard/OrdersTab';
 import InboundTab from '@/components/dashboard/InboundTab';
@@ -167,6 +168,7 @@ export default function HomePage() {
               <h2 className="text-lg font-bold font-display text-navy-800 tracking-tightish">
                 {activeTab === 'dashboard' && 'Bảng Điều Hành Hợp Nhất'}
                 {activeTab === 'analysis' && 'Phân Tích Hàng Hoá Kho Q-ERP'}
+                {activeTab === 'advisor' && 'Gợi Ý Nhập Hàng Thông Minh'}
                 {activeTab === 'inventory' && 'Quản Lý Kho Hàng Hải Ngoại'}
                 {activeTab === 'orders' && 'Trung Tâm Đơn Hàng Outbound'}
                 {activeTab === 'inbound' && 'Tiếp Nhận & Nhập Kho ASN'}
@@ -174,6 +176,7 @@ export default function HomePage() {
               <p className="text-[12px] text-navy-600 font-medium mt-0.5">
                 {activeTab === 'dashboard' && 'Tổng quan tồn kho, đơn hàng & vận hành WMS Q-ERP'}
                 {activeTab === 'analysis' && 'Hàng bán chạy · cần nhập gấp · vốn đọng · hàng mới — gợi ý nhập hàng'}
+                {activeTab === 'advisor' && 'Nên nhập mã nào, bao nhiêu · nên xả mã nào — tính từ tốc độ bán'}
                 {activeTab === 'inventory' && 'Kiểm soát số lượng tồn khả dụng, đóng băng, hư hỏng'}
                 {activeTab === 'orders' && 'Theo dõi đơn hàng xuất, hãng vận chuyển và hủy đơn'}
                 {activeTab === 'inbound' && 'Tiếp nhận xe hàng nhập kho nước ngoài'}
@@ -216,6 +219,9 @@ export default function HomePage() {
             )}
             {activeTab === 'analysis' && (
               <AnalysisTab onAskAI={handleAskAI} />
+            )}
+            {activeTab === 'advisor' && (
+              <AdvisorTab onAskAI={handleAskAI} />
             )}
             {activeTab === 'inventory' && (
               <InventoryTab

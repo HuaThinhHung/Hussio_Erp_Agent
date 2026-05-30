@@ -1,6 +1,9 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { erpClient } from '../lib/erpClient';
 import { logger } from '../lib/logger';
+import { computeProfitLoss, fetchSheetDataByName } from '../lib/sheetClient';
+import { runAiAnalysis } from '../services/analysisService';
+import { getLatestSnapshot } from '../services/storageService';
 
 /**
  * ============================================================
@@ -279,6 +282,59 @@ export const ERP_TOOLS: Anthropic.Tool[] = [
       properties: {},
     },
   },
+
+  // ── BUSINESS INTELLIGENCE & ADVISORY (GOOGLE SHEETS & AI SNAPSHOTS) ──
+
+  {
+    name: 'get_financial_pl',
+    description:
+      'Lấy báo cáo kết quả doanh thu, chi phí tạm tính, lợi nhuận gộp và biên lợi nhuận ' +
+      'từng kênh (Facebook, Shopee, TikTok) và toàn bộ công ty của tháng hiện tại. ' +
+      'Dùng khi sếp/user hỏi: báo cáo P&L, hiệu quả doanh thu chi phí, kênh nào lời nhiều nhất, biên lợi nhuận.',
+    input_schema: {
+      type: 'object' as const,
+      properties: {
+        monthNum: {
+          type: 'number',
+          description: 'Số thứ tự tháng cần lấy (ví dụ: 5 cho tháng 5). Mặc định là tháng hiện tại.',
+        },
+      },
+    },
+  },
+
+  {
+    name: 'get_marketing_content_metrics',
+    description:
+      'Quét và lấy dữ liệu thô từ bất kỳ tab nào của Google Sheet như "Vận hành", "Nội Dung", "Chi phí", "Marketing". ' +
+      'Dùng khi user hỏi về: chi phí vận hành chi tiết, các ý tưởng video/nội dung, trạng thái bài viết, hoặc chiến dịch quảng cáo trong Sheet.',
+    input_schema: {
+      type: 'object' as const,
+      properties: {
+        sheetName: {
+          type: 'string',
+          description: 'Tên chính xác hoặc tương đối của tab Google Sheet cần đọc (ví dụ: "Vận hành", "Nội Dung", "Marketing")',
+        },
+      },
+      required: ['sheetName'],
+    },
+  },
+
+  {
+    name: 'get_purchase_advisory',
+    description:
+      'Lấy danh sách khuyến nghị mua hàng/nhập hàng an toàn tự động dựa trên phân tích tốc độ bán (sold30) ' +
+      'và safety stock. Trả về danh sách chi tiết các SKU nên NHẬP THÊM (BUY) kèm số lượng gợi ý và lý do, ' +
+      'hoặc SKU nên TẠM DỪNG (HOLD) do ế khách/tồn đọng vốn.',
+    input_schema: {
+      type: 'object' as const,
+      properties: {
+        safetyDays: {
+          type: 'number',
+          description: 'Số ngày lưu kho an toàn làm bộ đệm (mặc định: 14 ngày).',
+        },
+      },
+    },
+  },
 ];
 
 // ═══════════════════════════════════════════════════════════════
@@ -395,6 +451,101 @@ export async function executeTool(
       case 'get_carriers':
         result = await erpClient.getCarrierList();
         break;
+
+      // ── Business Intelligence & Advisory (Sheets & AI Snapshots) ──
+      case 'get_financial_pl': {
+        const REVENUE_GID = process.env.GOOGLE_SHEET_REVENUE_GID || '422540415';
+        const monthNum = (toolInput.monthNum as number) || parseInt(new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).split('-')[1], 10);
+        result = await computeProfitLoss({ revenueGid: REVENUE_GID, monthNum });
+        break;
+      }
+
+      case 'get_marketing_content_metrics': {
+        const sheetName = toolInput.sheetName as string;
+        const rows = await fetchSheetDataByName(sheetName);
+        // Trả về tối đa 150 dòng để tránh đầy token của Claude
+        result = {
+          sheetName,
+          totalRows: rows.length,
+          rows: rows.slice(0, 150),
+        };
+        break;
+      }
+
+      case 'get_purchase_advisory': {
+        const safetyDays = (toolInput.safetyDays as number) || 14;
+        const snap = await getLatestSnapshot();
+        const items = snap?.inventory?.items || [];
+        
+        if (items.length === 0) {
+          result = { error: 'Không có dữ liệu tồn kho Q-ERP để phân tích. Hãy chạy quét dữ liệu trước.' };
+          break;
+        }
+
+        const recommendations = items.map(item => {
+          const vel = item.avgDailySales || 0;
+          const avail = item.availableQty || 0;
+          const stockVal = item.stockValue || 0;
+          const sold = item.sold30 || 0;
+          const cost = item.costPrice || 0;
+
+          // Heuristics mua hàng / restock chuyên nghiệp
+          let action: 'BUY' | 'HOLD' | 'LIQUIDATE' | 'NORMAL' = 'NORMAL';
+          let quantityToBuy = 0;
+          let priority = 'NORMAL';
+          let reason = '';
+
+          const dleft = vel > 0 ? (avail / vel) : 999;
+
+          if (vel > 0 && dleft <= 10) {
+            action = 'BUY';
+            // Gợi ý số lượng: bù đắp lượng tồn hiện tại + lượng bán dự kiến cho safetyDays
+            const expectedSales = vel * safetyDays;
+            quantityToBuy = Math.max(10, Math.round(expectedSales - avail));
+            priority = dleft <= 3 ? 'CRITICAL' : 'HIGH';
+            reason = `Tồn kho cực thấp (${avail} cái), tốc độ bán ${vel.toFixed(1)} cái/ngày. Hàng sẽ hết sạch trong ~${Math.round(dleft)} ngày. Khuyến nghị nhập thêm.`;
+          } else if (avail > 0 && vel === 0 && item.ageDays && item.ageDays > 60) {
+            action = 'LIQUIDATE';
+            priority = 'LOW';
+            reason = `Hàng ế đọng vốn. SKU đã tồn kho ${item.ageDays} ngày nhưng không phát sinh doanh số trong 30 ngày qua. Khuyến nghị giảm giá xả kho để thu hồi ${stockVal.toLocaleString('vi-VN')}đ tiền vốn.`;
+          } else if (vel === 0 || dleft > 60) {
+            action = 'HOLD';
+            reason = dleft > 60 
+              ? `Tồn kho quá nhiều (${avail} cái), đủ bán trong ~${Math.round(dleft)} ngày. Tạm dừng nhập thêm để tránh giam vốn.`
+              : `SKU chưa phát sinh doanh số. Tạm dừng nhập thêm.`;
+          } else {
+            reason = `Tồn kho ổn định (${avail} cái), đủ bán trong ~${Math.round(dleft)} ngày. Tiếp tục theo dõi.`;
+          }
+
+          return {
+            productCode: item.productCode,
+            productName: item.productName,
+            availableQty: avail,
+            avgDailySales: vel,
+            sold30: sold,
+            costPrice: cost,
+            stockValue: stockVal,
+            daysLeft: dleft < 999 ? Math.round(dleft) : 999,
+            action,
+            quantityToBuy,
+            priority,
+            reason
+          };
+        });
+
+        // Phân loại và trả về danh sách đã được rút gọn thông minh
+        const buyList = recommendations.filter(r => r.action === 'BUY').sort((a,b) => b.sold30 - a.sold30);
+        const holdList = recommendations.filter(r => r.action === 'HOLD' || r.action === 'LIQUIDATE').sort((a,b) => b.stockValue - a.stockValue).slice(0, 15);
+        
+        result = {
+          safetyDaysConfig: safetyDays,
+          totalSKUsAnalyzed: items.length,
+          buyingRecommendations: buyList,
+          holdingOrLiquidatingRecommendations: holdList,
+          note: 'Hệ thống đã tự động tính toán dữ liệu tồn kho Q-ERP WMS và phân tích tốc độ bán. Hãy ưu tiên nhập các sản phẩm thuộc danh sách BUY.'
+        };
+        break;
+      }
 
       default:
         result = { error: `Unknown tool: ${toolName}` };

@@ -362,3 +362,20 @@ export async function listSheetTabs(): Promise<Array<{ name: string; gid: string
     return [];
   }
 }
+
+/**
+ * Lấy dữ liệu của 1 tab bất kỳ theo tên tab bằng cách tra cứu gid tự động.
+ * Thích hợp để cào các tab "Vận hành", "Nội dung", "Chi phí" do sếp hoặc nhân viên tạo.
+ */
+export async function fetchSheetDataByName(sheetName: string): Promise<string[][]> {
+  const tabs = await listSheetTabs();
+  const found = tabs.find(t => t.name.toLowerCase().trim() === sheetName.toLowerCase().trim() 
+    || t.name.toLowerCase().trim().includes(sheetName.toLowerCase().trim()));
+  
+  if (!found) {
+    throw new Error(`Không tìm thấy tab nào có tên "${sheetName}" trong Google Sheets.`);
+  }
+  
+  return fetchSheetCsv({ gid: found.gid });
+}
+

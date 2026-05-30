@@ -1,7 +1,8 @@
 import axios from 'axios';
 import { runAgent } from '../services/agentService';
 import { fetchRevenue, computeProfitLoss } from './sheetClient';
-import { getLatestSnapshot } from '../services/storageService';
+import { getLatestInventorySnapshot } from '../services/storageService';
+import { buildPurchaseAdvisory } from '../services/advisorService';
 import { ChatMessage, MessageRole } from '../types';
 import { logger } from './logger';
 
@@ -86,7 +87,7 @@ async function buildDirectReport(): Promise<string> {
 
   // ── Tồn kho (từ snapshot scraper Q-ERP, nếu có) ──
   try {
-    const snap = await getLatestSnapshot();
+    const snap = await getLatestInventorySnapshot();
     if (snap?.inventory) {
       const inv  = snap.inventory;
       const icon = inv.lowStockCount > 0 ? '⚠️' : '✅';
@@ -183,7 +184,7 @@ async function buildChannelReport(channel: ChannelKey): Promise<string> {
 
 /** Báo cáo phân loại tồn kho Q-ERP (hot / mới / chậm + vốn đọng + cần nhập gấp) */
 async function buildInventoryReport(): Promise<string> {
-  const snap = await getLatestSnapshot();
+  const snap = await getLatestInventorySnapshot();
   if (!snap?.inventory) {
     return '📦 *KHO HÀNG Q-ERP*\n\n_Chưa có dữ liệu tồn kho. Cần quét Q-ERP trước (npm run qerp:scrape)._';
   }
@@ -215,6 +216,18 @@ async function buildInventoryReport(): Promise<string> {
     lines.push(``, `🧊 *Vốn đọng nhiều nhất:*`);
     dead.forEach((i) => lines.push(`• \`${i.productCode}\` — ${fmtShort(i.stockValue ?? 0)} (${i.availableQty} cái)`));
   }
+
+  // Gợi ý nhập hàng (tính bằng công thức, không cần AI)
+  try {
+    const adv = await buildPurchaseAdvisory();
+    if (adv && adv.buyList.length) {
+      lines.push(``, `🛒 *Gợi ý nhập (vốn ~${fmtShort(adv.kpi.buyValue)}):*`);
+      adv.buyList.slice(0, 6).forEach((i) =>
+        lines.push(`• \`${i.productCode}\` — nhập *${i.suggestedQty}* cái (bán ${i.avgDailySales.toFixed(1)}/ngày)`)
+      );
+    }
+  } catch { /* bỏ qua nếu chưa có dữ liệu */ }
+
   lines.push(``, `_Cập nhật ${upd} · Q-ERP_`);
   return lines.join('\n');
 }
