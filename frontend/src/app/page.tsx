@@ -77,9 +77,10 @@ export default function HomePage() {
     setPendingOrdersCount(count);
   };
 
+  // Bọc toàn app trong cổng truy cập (chỉ hiện khi backend đặt APP_ACCESS_CODE)
   return (
     <AccessGate>
-    <div className="flex h-screen bg-cream text-charcoal overflow-hidden font-sans">
+      <div className="flex h-screen bg-cream text-charcoal overflow-hidden font-sans">
       {/* Sidebar navigation */}
       <Sidebar
         activeTab={activeTab === 'dashboard' ? 'dashboard' : activeTab}
