@@ -40,8 +40,9 @@ hussio-erp-agent/
 │   │   │   └── logger.ts              ← Winston logger
 │   │   ├── tools/dataTools.ts         ← 4 Claude tool đọc DỮ LIỆU THẬT (snapshot + sheet + advisor)
 │   │   ├── services/
-│   │   │   ├── agentService.ts        ← runAgent() + runAgentStream() — vòng lặp tool-use
-│   │   │   ├── analysisService.ts     ← AI COO viết phân tích/khuyến nghị (1 lần gọi, ngữ cảnh thật)
+│   │   │   ├── strategyBrain.ts        ← "SKILL" kiến thức ngành thời trang + khung tư duy 4 bước (nạp vào chat & COO)
+│   │   │   ├── agentService.ts        ← runAgent() + runAgentStream() — vòng lặp tool-use (dùng strategyBrain)
+│   │   │   ├── analysisService.ts     ← AI COO viết phân tích/khuyến nghị (1 lần gọi, ngữ cảnh thật + strategyBrain)
 │   │   │   ├── advisorService.ts      ← Gợi ý nhập/xả bằng CÔNG THỨC (không cần AI credit)
 │   │   │   ├── collectService.ts      ← collectAll(): scrape + đọc sheet → lưu snapshot
 │   │   │   ├── storageService.ts      ← Đọc/ghi snapshot ngày (+ getLatestInventorySnapshot bỏ qua ngày rỗng)

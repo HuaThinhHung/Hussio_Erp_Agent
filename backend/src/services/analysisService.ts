@@ -11,6 +11,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { fetchRevenue, computeProfitLoss, fetchMonthlyTrend } from '../lib/sheetClient';
 import { getLatestInventorySnapshot, patchTodaySnapshot, AiAnalysis } from './storageService';
 import { buildPurchaseAdvisory } from './advisorService';
+import { STRATEGY_BRAIN } from './strategyBrain';
 import { logger } from '../lib/logger';
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
@@ -55,13 +56,15 @@ export async function runAiAnalysis(): Promise<AiAnalysis> {
     ...(advisory ? advisory.liquidateList.slice(0, 8).map((i) => `- ${i.productCode} (${i.productName}): tồn ${i.availableQty}, đọng ${short(i.stockValue)}, ${i.ageDays}n không bán`) : []),
   ].filter((l) => l !== '').join('\n');
 
-  const system = `Bạn là Giám đốc Vận hành (COO) ảo của HUSSIO — thương hiệu thời trang nam công sở Việt Nam (chủ lực: áo sơ mi).
-Phân tích số liệu thật được cung cấp và trả về DUY NHẤT một object JSON hợp lệ (không markdown, không chữ ngoài JSON):
+  const system = `${STRATEGY_BRAIN}
+
+=== NHIỆM VỤ LẦN NÀY (báo cáo COO hằng ngày) ===
+Áp dụng KHUNG TƯ DUY 4 BƯỚC ở trên vào số liệu thật được cung cấp, rồi trả về DUY NHẤT một object JSON hợp lệ (không markdown, không chữ ngoài JSON):
 {
-  "summary": "3-4 câu: tình hình doanh thu/lợi nhuận tháng, vấn đề nổi cộm (vốn đọng, tháng tăng chậm), điều cần chú ý nhất",
-  "restockSuggest": ["mã/nhóm hàng nên nhập thêm kèm lý do ngắn (ưu tiên theo danh sách CẦN NHẬP)", "..."],
-  "slowMovers": ["mã/nhóm hàng nên xả/giảm giá để giải phóng vốn đọng (theo danh sách NÊN XẢ)", "..."],
-  "channelInsight": "kênh hiệu quả nhất nên dồn ngân sách + 2-3 ý tưởng tăng doanh thu tháng tới"
+  "summary": "3-4 câu (NỘI DUNG + PHÂN TÍCH): tình hình doanh thu/lợi nhuận tháng, vấn đề nổi cộm (vốn đọng, tháng tăng chậm), điều cần chú ý nhất",
+  "restockSuggest": ["Ý TƯỞNG nhập thêm: mã/nhóm hàng nên nhập kèm lý do ngắn (ưu tiên theo danh sách CẦN NHẬP)", "..."],
+  "slowMovers": ["Ý TƯỞNG xả hàng: mã/nhóm nên xả/giảm giá để giải phóng vốn đọng (theo danh sách NÊN XẢ)", "..."],
+  "channelInsight": "KẾT LUẬN: kênh nên dồn ngân sách + 2-3 ý tưởng tăng doanh thu tháng tới"
 }
 Tiếng Việt, ngắn gọn, quyết đoán, bám sát con số. Dùng đúng mã SKU trong dữ liệu, KHÔNG bịa mã.`;
 
