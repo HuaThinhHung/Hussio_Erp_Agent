@@ -1,7 +1,7 @@
 import cron from 'node-cron';
 import axios from 'axios';
 import { sendDirectReport } from '../lib/telegramBot';
-import { collectAll, collectRevenue } from '../services/collectService';
+import { collectAll } from '../services/collectService';
 import { validateCookieHealth } from '../lib/qerpScraper';
 import { getLatestInventorySnapshot } from '../services/storageService';
 import { logger } from '../lib/logger';
@@ -31,57 +31,48 @@ async function sendTelegram(message: string) {
 }
 
 // ════════════════════════════════════════════════════════
-// JOB 0: Quét Q-ERP tự động & Kiểm tra Cookie — 5:00 AM (Hà Nội)
+// JOB 0 (CHÍNH): Quét Q-ERP → cập nhật website → báo cáo
+//   08:00 sáng, THỨ 2 → THỨ 7 (giờ Hà Nội). Chủ nhật nghỉ.
+//   cron '0 8 * * 1-6'  → 1=Thứ 2 ... 6=Thứ 7 (0/7 = Chủ nhật, bỏ qua)
 // ════════════════════════════════════════════════════════
-cron.schedule('0 5 * * *', async () => {
-  logger.info('[Cron] Khởi động quét Q-ERP tự động lúc 5:00 sáng...');
+cron.schedule('0 8 * * 1-6', async () => {
+  logger.info('[Cron] 08:00 (T2–T7) — Quét Q-ERP + cập nhật website + gửi báo cáo...');
   try {
-    // 1) Kiểm tra sức khoẻ Cookie trước khi cào
+    // 1) Kiểm tra phiên đăng nhập Q-ERP trước khi quét
     const health = await validateCookieHealth();
     if (!health.valid) {
-      const errMsg = `🔔 *[CẢNH BÁO PHIÊN ĐĂNG NHẬP Q-ERP]*\n\nPhiên đăng nhập Q-ERP của hệ thống đã bị hết hạn hoặc không khả dụng.\nChi tiết: _${health.error}_\n\n👉 Vui lòng chạy lại lệnh dưới đây trên máy tính máy chủ:\n\`npm run qerp:login\`\nđể khôi phục hoạt động quét kho tự động!`;
-      await sendTelegram(errMsg);
+      await sendTelegram(`🔔 *[CẢNH BÁO PHIÊN ĐĂNG NHẬP Q-ERP]*\n\nPhiên đăng nhập Q-ERP đã hết hạn hoặc không khả dụng nên KHÔNG quét được sáng nay.\nChi tiết: _${health.error}_\n\n👉 Vui lòng chạy trên máy chủ:\n\`npm run qerp:login\`\n(hoặc bấm nút "Đăng nhập Q-ERP" trên web) để khôi phục quét tự động.`);
       logger.error(`[Cron] Cookie Q-ERP không hợp lệ: ${health.error}`);
+      // Vẫn gửi báo cáo từ snapshot gần nhất để website/sếp còn số liệu cũ
+      await sendDirectReport().catch(() => { /* bỏ qua nếu chưa có snapshot */ });
       return;
     }
 
-    // 2) Tiến hành quét và lưu snapshot ngày
+    // 2) Quét tồn kho + đọc doanh thu Google Sheet → LƯU SNAPSHOT
+    //    (đây chính là bước "báo lại cho website" — Dashboard luôn đọc snapshot mới nhất)
     const { errors } = await collectAll();
     if (errors.length) {
-      logger.warn('[Cron] Quét Q-ERP hoàn tất với cảnh báo:', errors.join('; '));
-      const scraperFailed = errors.some(e => e.includes('Tồn kho') || e.includes('scrape') || e.includes('Lỗi'));
+      logger.warn('[Cron] Quét hoàn tất kèm cảnh báo:', errors.join('; '));
+      const scraperFailed = errors.some((e) => e.includes('Tồn kho') || e.includes('scrape') || e.includes('Lỗi'));
       if (scraperFailed) {
-        await sendTelegram(`⚠️ *[CẢNH BÁO QUÉT Q-ERP CHẬM]*\n\nQuá trình quét dữ liệu kho sáng nay gặp lỗi:\n${errors.map(e => `- ${e}`).join('\n')}\n\nVui lòng kiểm tra lại kết nối mạng hoặc phiên đăng nhập.`);
+        await sendTelegram(`⚠️ *[CẢNH BÁO QUÉT Q-ERP]*\n\nQuá trình quét kho sáng nay gặp lỗi:\n${errors.map((e) => `- ${e}`).join('\n')}\n\nVui lòng kiểm tra kết nối mạng hoặc phiên đăng nhập.`);
       }
     } else {
-      logger.info('[Cron] Quét Q-ERP tự động lúc 5:00 sáng thành công.');
+      logger.info('[Cron] Quét + cập nhật website lúc 08:00 thành công.');
     }
+
+    // 3) Gửi báo cáo tổng hợp qua Telegram (phản ánh số liệu vừa quét)
+    await sendDirectReport();
+    logger.info('[Cron] Đã gửi báo cáo tổng hợp 08:00.');
   } catch (error) {
     const errMsg = error instanceof Error ? error.message : 'Lỗi không xác định';
-    logger.error('[Cron] Lỗi trong job quét tự động 5h sáng:', error);
-    await sendTelegram(`❌ *[LỖI HỆ THỐNG]*\nJob quét Q-ERP tự động 5:00 AM gặp lỗi nghiêm trọng:\n\`${errMsg}\``);
+    logger.error('[Cron] Lỗi job quét sáng 08:00:', error);
+    await sendTelegram(`❌ *[LỖI HỆ THỐNG]*\nJob quét Q-ERP 08:00 (T2–T7) gặp lỗi nghiêm trọng:\n\`${errMsg}\``);
   }
 }, { timezone: 'Asia/Ho_Chi_Minh' });
 
 // ════════════════════════════════════════════════════════
-// JOB 1: Báo cáo Q-ERP tổng hợp hàng ngày — 8:00 AM (Hà Nội)
-// ════════════════════════════════════════════════════════
-cron.schedule('0 8 * * *', async () => {
-  logger.info('[Cron] Cập nhật doanh thu + Gửi báo cáo Q-ERP hằng ngày lúc 8:00 sáng...');
-  try {
-    // 1) Cập nhật lại số liệu Doanh thu mới nhất từ Google Sheets (rất nhẹ, thời gian thực)
-    await collectRevenue().catch(err => logger.error('[Cron] Lỗi cập nhật doanh thu lúc 8h:', err));
-    
-    // 2) Gửi báo cáo tổng hợp qua Telegram
-    await sendDirectReport();
-    logger.info('[Cron] Đã gửi báo cáo tổng hợp 8:00 AM thành công.');
-  } catch (error) {
-    logger.error('[Cron] Daily report failed:', error);
-  }
-}, { timezone: 'Asia/Ho_Chi_Minh' });
-
-// ════════════════════════════════════════════════════════
-// JOB 2: Cảnh báo SKU sắp hết — mỗi 4 tiếng (đọc snapshot Q-ERP đã phân loại)
+// JOB 1: Cảnh báo SKU sắp hết — mỗi 4 tiếng (đọc snapshot Q-ERP đã phân loại)
 // ════════════════════════════════════════════════════════
 cron.schedule('0 */4 * * *', async () => {
   logger.info('[Cron] Kiểm tra SKU sắp hết (từ snapshot Q-ERP)...');
@@ -128,7 +119,6 @@ cron.schedule('0 */4 * * *', async () => {
 
 export function startScheduler() {
   logger.info('✅ Scheduler started:');
-  logger.info('   • 05:00 AM hàng ngày  — Tự quét Q-ERP + kiểm tra phiên đăng nhập');
-  logger.info('   • 08:00 AM hàng ngày  — Cập nhật doanh thu + báo cáo tổng hợp Telegram');
+  logger.info('   • 08:00 Thứ 2→Thứ 7  — Quét Q-ERP → cập nhật website + báo cáo Telegram');
   logger.info('   • Mỗi 4 tiếng         — Cảnh báo SKU sắp hết (từ snapshot)');
 }

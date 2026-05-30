@@ -24,12 +24,11 @@ Google Sheet  ──(đọc CSV)──►      ├─ advisorService (công th�
 
 ## 2) Quy trình một ngày (tự động)
 
-| Giờ (VN)    | Việc hệ thống tự làm                                                                                  |
-| ----------- | ----------------------------------------------------------------------------------------------------- |
-| **05:00**   | Kiểm tra phiên đăng nhập Q-ERP còn hạn → **quét tồn kho** (Playwright) + **đọc doanh thu** (Sheet) → lưu `data/snapshots/<ngày>.json`. Phiên hết hạn → Telegram nhắc đăng nhập lại. |
-| **08:00**   | Cập nhật lại doanh thu mới nhất + **gửi báo cáo tổng hợp** qua Telegram.                               |
-| **Mỗi 4h**  | **Cảnh báo SKU sắp hết** (đọc từ snapshot đã phân loại — không gọi gì trả phí).                        |
-| Bất cứ lúc nào | Sếp/nhân viên mở web hoặc nhắn Telegram → hệ thống trả lời từ snapshot + Sheet (realtime).          |
+| Giờ (VN)          | Việc hệ thống tự làm                                                                                  |
+| ----------------- | ----------------------------------------------------------------------------------------------------- |
+| **08:00 (T2→T7)** | Kiểm tra phiên Q-ERP → **quét tồn kho** (Playwright) + **đọc doanh thu** (Sheet) → lưu snapshot (**cập nhật website**) → **gửi báo cáo** Telegram. Phiên hết hạn → nhắc đăng nhập lại. **Chủ nhật nghỉ.** |
+| **Mỗi 4h**        | **Cảnh báo SKU sắp hết** (đọc từ snapshot đã phân loại — không gọi gì trả phí).                        |
+| Bất cứ lúc nào    | Sếp/nhân viên mở web hoặc nhắn Telegram → hệ thống trả lời từ snapshot + Sheet (realtime).             |
 
 > Máy chạy backend cần **luôn mở** (vì Q-ERP chặn quét ẩn → phải mở Chrome thật giữ phiên đăng nhập).
 

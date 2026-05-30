@@ -26,7 +26,7 @@ graph TD
         Collect["collectService → Snapshot JSON theo ngày"]
         Advisor["advisorService (gợi ý nhập/xả — công thức)"]
         Agent["Claude AI (Tool Use)"]
-        Cron["node-cron (5h quét · 8h báo cáo · 4h cảnh báo)"]
+        Cron["node-cron (8h T2→T7 quét+báo cáo · 4h cảnh báo)"]
     end
     subgraph OUT ["Trình bày"]
         Dash["Next.js Dashboard (3000)"]

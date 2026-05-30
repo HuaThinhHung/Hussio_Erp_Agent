@@ -51,7 +51,7 @@ hussio-erp-agent/
 │   │   │   ├── chat.ts                ← POST /api/chat, /api/chat/stream
 │   │   │   ├── data.ts                ← GET/POST /api/data/* (nguồn chính cho dashboard)
 │   │   │   └── erp.ts                 ← chỉ còn 2 route Telegram (report/trigger, test/telegram)
-│   │   ├── jobs/scheduler.ts          ← node-cron: 5h quét, 8h báo cáo, mỗi 4h cảnh báo sắp hết
+│   │   ├── jobs/scheduler.ts          ← node-cron: 8h T2→T7 quét+cập nhật web+báo cáo, mỗi 4h cảnh báo sắp hết
 │   │   ├── scripts/                   ← qerpLogin.ts (lưu phiên), qerpScrape.ts (quét thủ công)
 │   │   └── types/index.ts             ← Type chung (Chat/Agent). Type kho chi tiết ở storageService.ts
 │   ├── package.json
@@ -80,7 +80,7 @@ hussio-erp-agent/
 
 ## Pipeline dữ liệu
 
-1. **05:00 sáng (cron):** kiểm tra phiên đăng nhập Q-ERP còn hạn → `collectAll()` = scrape tồn kho (Playwright) + đọc doanh thu (Sheet) → lưu `data/snapshots/<ngày>.json`. Nếu phiên hết hạn → Telegram nhắc chạy `npm run qerp:login`.
+1. **08:00 sáng, Thứ 2 → Thứ 7 (cron):** kiểm tra phiên đăng nhập Q-ERP còn hạn → `collectAll()` = scrape tồn kho (Playwright) + đọc doanh thu (Sheet) → lưu `data/snapshots/<ngày>.json` (website đọc snapshot này) → gửi báo cáo Telegram. Nếu phiên hết hạn → Telegram nhắc chạy `npm run qerp:login`. **Chủ nhật nghỉ.**
 2. **Snapshot tồn kho** gồm: SKU, tồn khả dụng/đang về, **tốc độ bán 30 ngày**, **số ngày bán còn lại**, **tuổi tồn kho**, **giá vốn**, **giá trị tồn (vốn đọng)**, và nhãn phân loại `hot | new | slow | low | normal`.
 3. **Dashboard** đọc từ `/api/data/*` (snapshot + sheet) — **không** gọi API trả phí.
 
@@ -125,11 +125,10 @@ POST   /api/erp/test/telegram         ← test gửi tin Telegram
 
 ## Cron Jobs (`scheduler.ts`)
 
-| Thời gian (giờ VN) | Job                                                              |
-| ------------------ | --------------------------------------------------------------- |
-| 05:00 hàng ngày    | Kiểm tra phiên Q-ERP → quét tồn kho + đọc doanh thu → snapshot   |
-| 08:00 hàng ngày    | Cập nhật doanh thu + gửi báo cáo tổng hợp Telegram               |
-| Mỗi 4 tiếng        | Cảnh báo SKU sắp hết (đọc từ snapshot đã phân loại, không gọi API)|
+| Thời gian (giờ VN)    | Job                                                                                       |
+| --------------------- | ----------------------------------------------------------------------------------------- |
+| 08:00 **Thứ 2 → Thứ 7** | Kiểm tra phiên Q-ERP → quét tồn kho + đọc doanh thu → lưu snapshot (cập nhật website) → gửi báo cáo Telegram. Chủ nhật nghỉ. |
+| Mỗi 4 tiếng           | Cảnh báo SKU sắp hết (đọc từ snapshot đã phân loại, không gọi API)                         |
 
 ## Telegram Bot (`telegramBot.ts`)
 
