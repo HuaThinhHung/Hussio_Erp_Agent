@@ -1,16 +1,18 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Lock, Loader2 } from 'lucide-react';
+import { Lock, Loader2, Eye, EyeOff, ShieldCheck } from 'lucide-react';
 import { checkAccess, setAccessCode } from '@/lib/api';
 
 /**
- * Khoá truy cập web — CHỈ kích hoạt khi backend đặt APP_ACCESS_CODE.
- * Mặc định (không đặt) → /api/auth/check trả 200 → hiển thị app ngay, không thấy gì khác.
+ * Màn đăng nhập web — CHỈ kích hoạt khi backend đặt APP_ACCESS_CODE.
+ * Mặc định (không đặt) → /api/auth/check trả 200 → vào thẳng app, không hiện gì.
+ * Phiên được ghi nhớ trên thiết bị (localStorage) → lần sau không phải nhập lại.
  */
 export default function AccessGate({ children }: { children: React.ReactNode }) {
   const [status, setStatus] = useState<'checking' | 'ok' | 'need'>('checking');
   const [code, setCode]     = useState('');
+  const [show, setShow]     = useState(false);
   const [error, setError]   = useState('');
   const [busy, setBusy]     = useState(false);
 
@@ -27,7 +29,7 @@ export default function AccessGate({ children }: { children: React.ReactNode }) 
     setBusy(true); setError('');
     setAccessCode(code);
     try { await checkAccess(); setStatus('ok'); }
-    catch { setError('Mã không đúng. Thử lại.'); }
+    catch { setError('Mật khẩu không đúng. Vui lòng thử lại.'); }
     finally { setBusy(false); }
   };
 
@@ -41,28 +43,52 @@ export default function AccessGate({ children }: { children: React.ReactNode }) 
     );
   }
 
-  // status === 'need'
+  // status === 'need' → màn đăng nhập
   return (
-    <div className="h-screen w-screen flex items-center justify-center bg-navy-800 p-4">
-      <form onSubmit={submit} className="bg-white rounded-xl shadow-navy p-8 w-full max-w-sm">
-        <div className="w-11 h-11 rounded-lg bg-navy-800 flex items-center justify-center mx-auto mb-4">
-          <Lock strokeWidth={1.75} className="w-5 h-5 text-white" />
+    <div className="h-screen w-screen flex items-center justify-center bg-navy-800 p-4 relative overflow-hidden">
+      {/* nền trang trí nhẹ */}
+      <div className="absolute -top-24 -right-24 w-72 h-72 rounded-full bg-white/5" />
+      <div className="absolute -bottom-28 -left-20 w-80 h-80 rounded-full bg-white/5" />
+
+      <form onSubmit={submit} className="relative z-10 bg-white rounded-2xl shadow-navy p-8 w-full max-w-sm">
+        {/* Brand */}
+        <div className="flex flex-col items-center mb-6">
+          <div className="w-12 h-12 rounded-xl bg-navy-800 flex items-center justify-center mb-3">
+            <span className="text-white font-bold font-display text-2xl leading-none">H</span>
+          </div>
+          <h1 className="text-lg font-bold font-display text-navy-800 tracking-tightish">HUSSIO ERP Agent</h1>
+          <p className="text-[13px] text-navy-500 mt-0.5">Trung tâm điều hành nội bộ</p>
         </div>
-        <h1 className="text-lg font-bold font-display text-navy-800 text-center">HUSSIO ERP Agent</h1>
-        <p className="text-sm text-navy-600 text-center mt-1 mb-5">Nhập mã truy cập để xem báo cáo nội bộ.</p>
-        <input
-          type="password"
-          value={code}
-          onChange={(e) => setCode(e.target.value)}
-          placeholder="Mã truy cập"
-          autoFocus
-          className="w-full bg-cream border border-line focus:border-navy-800 rounded-md px-4 py-2.5 text-sm text-charcoal outline-none transition-all focus:ring-2 focus:ring-navy-800/10"
-        />
-        {error && <p className="text-[12px] text-rose-600 mt-2">{error}</p>}
+
+        <label className="block text-[13px] font-semibold text-navy-700 mb-1.5">Mật khẩu truy cập</label>
+        <div className="relative">
+          <Lock strokeWidth={1.75} className="absolute left-3 top-3 w-4 h-4 text-navy-300" />
+          <input
+            type={show ? 'text' : 'password'}
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+            placeholder="Nhập mật khẩu công ty"
+            autoFocus
+            className="w-full bg-cream border border-line focus:border-navy-800 rounded-md pl-9 pr-10 py-2.5 text-sm text-charcoal outline-none transition-all focus:ring-2 focus:ring-navy-800/10"
+          />
+          <button type="button" onClick={() => setShow((s) => !s)}
+            className="absolute right-3 top-3 text-navy-300 hover:text-navy-700" tabIndex={-1}
+            title={show ? 'Ẩn' : 'Hiện'}>
+            {show ? <EyeOff strokeWidth={1.75} className="w-4 h-4" /> : <Eye strokeWidth={1.75} className="w-4 h-4" />}
+          </button>
+        </div>
+
+        {error && <p className="text-[12px] text-rose-600 mt-2 flex items-center gap-1">{error}</p>}
+
         <button type="submit" disabled={busy}
-          className="w-full mt-4 bg-navy-800 hover:bg-navy-700 text-white py-2.5 rounded-md text-sm font-semibold transition-all disabled:opacity-60 flex items-center justify-center gap-2">
-          {busy && <Loader2 strokeWidth={1.75} className="w-4 h-4 animate-spin" />} Vào hệ thống
+          className="w-full mt-5 bg-navy-800 hover:bg-navy-700 text-white py-2.5 rounded-md text-sm font-semibold transition-all disabled:opacity-60 flex items-center justify-center gap-2">
+          {busy ? <Loader2 strokeWidth={1.75} className="w-4 h-4 animate-spin" /> : <ShieldCheck strokeWidth={1.75} className="w-4 h-4" />}
+          {busy ? 'Đang kiểm tra...' : 'Vào hệ thống'}
         </button>
+
+        <p className="text-[12px] text-navy-400 text-center mt-4 leading-relaxed">
+          Phiên đăng nhập được ghi nhớ trên thiết bị này.<br />Liên hệ quản trị nếu quên mật khẩu.
+        </p>
       </form>
     </div>
   );

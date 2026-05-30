@@ -15,6 +15,16 @@ App tự lấy số liệu **doanh thu** (Google Sheet) + **tồn kho** (Q-ERP),
 
 ---
 
+## 🔐 Đăng nhập (mật khẩu chung)
+
+- App có **1 mật khẩu chung** cho cả công ty. Mở web sẽ hiện màn đăng nhập → nhập mật khẩu → vào.
+- Phiên đăng nhập **được ghi nhớ trên thiết bị** → lần sau không phải nhập lại. Muốn thoát: bấm **“Đăng xuất”** ở góc dưới sidebar.
+- **Đổi mật khẩu:** mở file `backend/.env`, sửa dòng `APP_ACCESS_CODE=...` thành mật khẩu của bạn, rồi chạy lại `stop.bat` + `start.bat`.
+  - Mật khẩu mặc định hiện tại: **`hussio2026`** — **hãy đổi ngay** cho an toàn.
+  - Để **trống** (`APP_ACCESS_CODE=`) nếu muốn **tắt đăng nhập** (mạng nội bộ tin cậy).
+
+---
+
 ## 2. Sếp & nhân viên xem ở đâu?
 
 **Cách 1 — Telegram (dễ nhất, dùng điện thoại):**

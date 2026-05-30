@@ -1,5 +1,6 @@
 'use client';
 
+import { useState, useEffect } from 'react';
 import {
   LayoutDashboard,
   Package,
@@ -8,8 +9,10 @@ import {
   Activity,
   Send,
   ChevronRight,
+  LogOut,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { getAccessCode, clearAccessCode } from '@/lib/api';
 
 interface SidebarProps {
   activeTab: string;
@@ -25,6 +28,10 @@ const NAV = [
 ];
 
 export default function Sidebar({ activeTab, setActiveTab, serverOnline }: SidebarProps) {
+  const [hasCode, setHasCode] = useState(false);
+  useEffect(() => { setHasCode(!!getAccessCode()); }, []);
+  const logout = () => { clearAccessCode(); window.location.reload(); };
+
   return (
     <aside className="w-[224px] bg-navy-800 text-navy-100 flex flex-col h-screen sticky top-0 shrink-0 z-20 select-none">
 
@@ -103,6 +110,13 @@ export default function Sidebar({ activeTab, setActiveTab, serverOnline }: Sideb
             <p className="text-[11px] text-navy-300 font-medium truncate mt-0.5">IT Executive · HUSSIO</p>
           </div>
         </div>
+
+        {hasCode && (
+          <button onClick={logout}
+            className="w-full flex items-center gap-2 px-3 py-2 rounded-md text-[12px] font-medium text-navy-300 hover:text-white hover:bg-white/10 transition-colors">
+            <LogOut strokeWidth={1.75} className="w-3.5 h-3.5" /> Đăng xuất
+          </button>
+        )}
       </div>
     </aside>
   );

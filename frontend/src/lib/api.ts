@@ -25,6 +25,9 @@ export function getAccessCode(): string {
 export function setAccessCode(code: string): void {
   if (typeof window !== 'undefined') window.localStorage.setItem(ACCESS_KEY, code.trim());
 }
+export function clearAccessCode(): void {
+  if (typeof window !== 'undefined') window.localStorage.removeItem(ACCESS_KEY);
+}
 function authHeaders(): Record<string, string> {
   const c = getAccessCode();
   return c ? { 'x-access-code': c } : {};
