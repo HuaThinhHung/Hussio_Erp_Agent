@@ -16,10 +16,8 @@ import {
 import { cn } from '@/lib/utils';
 
 interface DashboardTabProps {
-  onAskAI:            (prompt: string) => void;
-  lowStockCount:      number;
-  pendingOrdersCount: number;
-  onSwitchTab:        (tabId: string) => void;
+  onAskAI:     (prompt: string) => void;
+  onSwitchTab: (tabId: string) => void;
 }
 
 // 4.88 tỷ · 3.87 tỷ · 21 tr

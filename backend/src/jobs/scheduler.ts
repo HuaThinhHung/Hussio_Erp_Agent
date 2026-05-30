@@ -1,12 +1,10 @@
 import cron from 'node-cron';
 import axios from 'axios';
-import { erpClient } from '../lib/erpClient';
 import { sendDirectReport } from '../lib/telegramBot';
 import { collectAll, collectRevenue } from '../services/collectService';
 import { validateCookieHealth } from '../lib/qerpScraper';
 import { getLatestInventorySnapshot } from '../services/storageService';
 import { logger } from '../lib/logger';
-import { StockItem } from '../types';
 
 const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN;
 // Hỗ trợ nhiều chat (chat riêng + nhóm), ngăn cách dấu phẩy
@@ -30,10 +28,6 @@ async function sendTelegram(message: string) {
       logger.error(`[Telegram] Gửi tin tới ${chatId} thất bại:`, error);
     }
   }
-}
-
-function formatQty(n: number) {
-  return n.toLocaleString('vi-VN');
 }
 
 // ════════════════════════════════════════════════════════
@@ -130,84 +124,11 @@ cron.schedule('0 */4 * * *', async () => {
   }
 }, { timezone: 'Asia/Ho_Chi_Minh' });
 
-// ════════════════════════════════════════════════════════
-// JOB 3: Nhắc đơn chưa xuất kho — 9:00 AM & 14:00 PM
-// ════════════════════════════════════════════════════════
-cron.schedule('0 9,14 * * *', async () => {
-  logger.info('[Cron] Checking unshipped orders...');
-  try {
-    const result = await erpClient.getUnshippedOrders() as { list?: unknown[]; totalCount?: number };
-    const list  = result?.list ?? [];
-    const count = result?.totalCount ?? list.length;
-
-    if (count === 0) {
-      logger.info('[Cron] Không có đơn tồn đọng');
-      return;
-    }
-
-    const timeLabel = new Date().getHours() < 12 ? 'Sáng' : 'Chiều';
-
-    const msg = [
-      `📬 *[${timeLabel}] Nhắc nhở — Đơn chưa xuất kho*`,
-      ``,
-      `Hiện có *${formatQty(count)} đơn hàng* đang chờ xuất kho.`,
-      ``,
-      `👉 Vui lòng kiểm tra và xử lý sớm.`,
-    ].join('\n');
-
-    await sendTelegram(msg);
-    logger.info(`[Cron] Unshipped reminder: ${count} đơn`);
-  } catch (error) {
-    logger.error('[Cron] Unshipped orders check failed:', error);
-  }
-}, { timezone: 'Asia/Ho_Chi_Minh' });
-
-// ════════════════════════════════════════════════════════
-// JOB 4: Tóm tắt tuần — Thứ 2, 8:30 AM
-// ════════════════════════════════════════════════════════
-cron.schedule('30 8 * * 1', async () => {
-  logger.info('[Cron] Running weekly summary...');
-  try {
-    const today     = new Date();
-    const monday    = new Date(today);
-    monday.setDate(today.getDate() - 7);
-    const mondayStr = monday.toISOString().split('T')[0];
-    const sundayStr = new Date(today.getTime() - 86_400_000).toISOString().split('T')[0];
-
-    // Lấy đơn hoàn thành trong tuần
-    const completedResult = await erpClient.getOrders({
-      orderStatus: 'COMPLETED',
-      startTime: `${mondayStr} 00:00:00`,
-      endTime:   `${sundayStr} 23:59:59`,
-    }) as { list?: unknown[]; totalCount?: number };
-
-    const completedCount = completedResult?.totalCount ?? completedResult?.list?.length ?? 0;
-
-    // Tồn kho thấp hiện tại
-    const lowStockItems: StockItem[] = await erpClient.getLowStockItems(10);
-
-    const msg = [
-      `📅 *Tóm tắt tuần — HUSSIO (${mondayStr} → ${sundayStr})*`,
-      ``,
-      `✅ *Đơn hoàn thành:* ${formatQty(completedCount)} đơn`,
-      `⚠️ *SKU tồn kho thấp (≤10):* ${lowStockItems.length} SKU`,
-      ``,
-      `_Chúc cả team một tuần làm việc hiệu quả!_ 💪`,
-    ].join('\n');
-
-    await sendTelegram(msg);
-    logger.info('[Cron] Weekly summary sent');
-  } catch (error) {
-    logger.error('[Cron] Weekly summary failed:', error);
-  }
-}, { timezone: 'Asia/Ho_Chi_Minh' });
-
 // ─── Export ──────────────────────────────────────────────
 
 export function startScheduler() {
   logger.info('✅ Scheduler started:');
-  logger.info('   • 08:00 AM hàng ngày  — Báo cáo Q-ERP tổng hợp');
-  logger.info('   • Mỗi 4 tiếng         — Kiểm tra tồn kho thấp');
-  logger.info('   • 09:00 & 14:00       — Nhắc đơn chưa xuất kho');
-  logger.info('   • Thứ 2 08:30         — Tóm tắt tuần');
+  logger.info('   • 05:00 AM hàng ngày  — Tự quét Q-ERP + kiểm tra phiên đăng nhập');
+  logger.info('   • 08:00 AM hàng ngày  — Cập nhật doanh thu + báo cáo tổng hợp Telegram');
+  logger.info('   • Mỗi 4 tiếng         — Cảnh báo SKU sắp hết (từ snapshot)');
 }

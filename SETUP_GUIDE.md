@@ -1,180 +1,138 @@
 # HUSSIO ERP Agent — Hướng Dẫn Cài Đặt
 
-## Bước 1: Lấy Claude API Key (bắt buộc)
+> Hệ thống **không dùng API Q-ERP trả phí**. Dữ liệu kho lấy bằng cách **đăng nhập + quét portal Q-ERP** (Playwright) trên một máy luôn mở; doanh thu đọc từ **Google Sheet** (read-only). Xem kiến trúc đầy đủ ở [CLAUDE.md](./CLAUDE.md).
 
-Claude AI là bộ não của hệ thống. Không có key này, chat sẽ không hoạt động.
+## Bước 1: Lấy Claude API Key (cho phần Chat/Phân tích AI)
+
+Claude là bộ não phân tích. Thiếu key này thì chat/phân tích AI không chạy (nhưng dashboard, báo cáo `/report`, gợi ý nhập hàng vẫn hoạt động vì tính bằng công thức).
 
 1. Truy cập https://console.anthropic.com/settings/keys
-2. Đăng nhập bằng tài khoản Anthropic (tạo mới nếu chưa có)
-3. Nhấn **"Create Key"**
-4. Đặt tên (vd: `hussio-erp-agent`), nhấn **Create**
-5. **Copy toàn bộ key** (dạng `sk-ant-api03-xxxx...`) — chỉ hiện 1 lần!
-6. Dán vào `backend/.env`:
+2. Đăng nhập tài khoản Anthropic (tạo mới nếu chưa có)
+3. Nhấn **"Create Key"**, đặt tên (vd `hussio-erp-agent`) → **Create**
+4. **Copy key** (dạng `sk-ant-api03-xxxx...`) — chỉ hiện 1 lần!
+5. Dán vào `backend/.env`:
    ```
    ANTHROPIC_API_KEY=sk-ant-api03-xxxxx...
+   CLAUDE_MODEL=claude-sonnet-4-6
    ```
+   > Cần nạp credit (vài đô) tại console.anthropic.com → Billing để chat hoạt động.
 
 ---
 
 ## Bước 2: Lấy Telegram Bot Token + Chat ID
 
-Telegram dùng để nhận thông báo tự động (8h sáng, cảnh báo hàng hết, nhắc đơn tồn đọng).
+Telegram dùng để nhận báo cáo tự động (8h sáng) và cảnh báo SKU sắp hết.
 
-### 2.1. Tạo Bot mới
+### 2.1. Tạo Bot
 
-1. Mở Telegram, tìm kiếm **`@BotFather`**
-2. Nhấn **Start** (hoặc gõ `/start`)
-3. Gõ lệnh: `/newbot`
-4. BotFather hỏi tên bot → nhập: `HUSSIO ERP Agent`
-5. BotFather hỏi username → nhập (phải kết thúc bằng `bot`): `hussio_erp_bot`
-   > Nếu bị trùng, thử: `hussio_erp_agent_bot`, `hussio_wms_bot`, v.v.
-6. BotFather trả về token dạng:
-   ```
-   7123456789:AAExxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
-   ```
-7. **Copy token này** và dán vào `backend/.env`:
+1. Mở Telegram, tìm **`@BotFather`** → **Start**
+2. Gõ `/newbot` → đặt tên (`HUSSIO ERP Agent`) → username kết thúc bằng `bot` (vd `hussio_erp_bot`)
+3. Copy token dạng `7123456789:AAExxxx...` → dán vào `backend/.env`:
    ```
    TELEGRAM_BOT_TOKEN=7123456789:AAExxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
    ```
 
-### 2.2. Lấy Chat ID (để biết gửi vào đâu)
+### 2.2. Lấy Chat ID
 
-**Cách nhanh nhất:**
+Cách dễ nhất — dùng chính bot (sau khi đã chạy app ở Bước 5):
 
-1. Mở Telegram, tìm bot vừa tạo (search tên bot)
-2. Nhấn **Start** → gõ bất kỳ tin nhắn gì (vd: `hello`)
-3. Mở trình duyệt, truy cập link này (thay `TOKEN` bằng token thật):
+1. Nhắn tin bất kỳ cho bot (chat riêng), hoặc thêm bot vào **group** rồi gõ `/id`
+2. Bot trả về **Chat ID** ngay trong tin nhắn
+3. Dán vào `backend/.env` (nhiều ID — chat riêng + group — ngăn cách dấu phẩy):
    ```
-   https://api.telegram.org/bot7123456789:AAExxx.../getUpdates
-   ```
-4. Trang web trả về JSON, tìm dòng **`"id"`** trong phần `"chat"`:
-   ```json
-   {
-     "result": [{
-       "message": {
-         "chat": {
-           "id": 123456789,   ← đây là Chat ID của bạn
-           "first_name": "Hung",
-           ...
-         }
-       }
-     }]
-   }
-   ```
-5. Copy số đó và dán vào `backend/.env`:
-   ```
-   TELEGRAM_CHAT_ID=123456789
+   TELEGRAM_CHAT_ID=123456789,-1009876543210
    ```
 
-**Hoặc dùng Group Chat** (để cả team nhận thông báo):
-1. Tạo group Telegram, thêm bot vừa tạo vào group
-2. Gửi tin nhắn trong group
-3. Truy cập link `getUpdates` như trên, Chat ID của group thường là số âm (vd: `-987654321`)
-
-### 2.3. Test Telegram
-
-Sau khi điền đủ, test bằng cách gọi API này trong browser:
-```
-https://api.telegram.org/bot{TOKEN}/sendMessage?chat_id={CHAT_ID}&text=Test+HUSSIO+Bot
-```
-Nếu nhận được tin nhắn "Test HUSSIO Bot" trong Telegram → thành công! ✅
+> Cách thủ công: nhắn bot 1 câu rồi mở `https://api.telegram.org/bot<TOKEN>/getUpdates`, tìm `"chat":{"id":...}`. Group thường là số âm.
 
 ---
 
-## Bước 3: Lấy 800best / QianYi WMS Credentials
+## Bước 3: Kết nối Q-ERP (đăng nhập 1 lần — không cần partner key)
 
-Liên hệ support 800best để nhận:
-- **Partner Key** (`QERP_PARTNER_KEY`) — key bí mật để tạo chữ ký
-- **Customer Code** (`QERP_CUSTOMER_CODE`) — mã khách hàng trong hệ thống
-
-> 📧 Email support: [liên hệ qua website https://www.800best.com]
-> 💬 Hoặc chat với account manager phụ trách HUSSIO
-
-Sau khi có, điền vào `backend/.env`:
+Khai báo URL portal và mã kho trong `backend/.env`:
 ```
-QERP_PARTNER_KEY=xxxxxxxxxxxxxx
-QERP_CUSTOMER_CODE=xxxxxx
+QERP_PORTAL_URL=<URL trang đăng nhập portal QianYi>
+QERP_INVENTORY_URL=<URL trang tồn kho cần quét>
+QERP_WAREHOUSE=HUSSIO_01
+QERP_HEADLESS=false        # QianYi chặn headless → để Chrome thật mở ra
 ```
 
----
-
-## Bước 4: Khởi Động Project
-
-Sau khi điền đủ credentials vào `backend/.env`:
-
-### Cách 1: Một lần bấm (Windows)
-```
-Double-click file: start.bat
-```
-Tự động mở 2 terminal (backend + frontend) và mở browser tại http://localhost:3000
-
-### Cách 2: Thủ công
-
-**Terminal 1 — Backend:**
+Đăng nhập 1 lần để lưu phiên (cửa sổ Chrome sẽ mở — đăng nhập Q-ERP như bình thường, kể cả OTP/MFA):
 ```bash
-cd hussio-erp-agent/backend
-npm run dev
+cd backend && npm run qerp:login
+```
+> Hoặc sau khi mở web (Bước 5), bấm nút **"Đăng nhập Q-ERP"** trên dashboard — không cần terminal.
+> Khi phiên hết hạn, hệ thống sẽ **nhắc qua Telegram** để đăng nhập lại.
+
+---
+
+## Bước 4: Kết nối Google Sheet doanh thu (read-only)
+
+Mở quyền xem cho file Sheet (Anyone with link → Viewer), rồi điền vào `backend/.env`:
+```
+GOOGLE_SHEET_ID=<ID file tổng hợp (Cha)>
+GOOGLE_SHEET_REVENUE_GID=<gid tab doanh thu>
+GOOGLE_SHEET_MONTH_GIDS=<map tháng→gid, vd 1:111,2:222,...>
+GOOGLE_SHEET_COST_GID=<gid tab chi phí (cho P&L)>
+```
+> `ID` và `gid` lấy ngay trên URL Sheet: `.../d/<ID>/edit?gid=<gid>`.
+
+---
+
+## Bước 5: Đặt mật khẩu mở web + Khởi động
+
+Đặt 1 mật khẩu chung cho sếp & nhân viên mở web:
+```
+APP_ACCESS_CODE=hussio2026
+PORT=3001
+FRONTEND_URL=http://localhost:3000
 ```
 
-**Terminal 2 — Frontend:**
+Khởi động:
+
+**Windows (1 bấm):** double-click **`start.bat`** → mở cả 2 server + trình duyệt tại http://localhost:3000
+
+**Thủ công:**
 ```bash
-cd hussio-erp-agent/frontend
-npm run dev
+cd backend  && npm install && npm run dev   # Terminal 1 (port 3001)
+cd frontend && npm install && npm run dev   # Terminal 2 (port 3000)
 ```
 
-Sau đó mở trình duyệt: **http://localhost:3000**
+---
+
+## Kiểm tra hoạt động
+
+| URL                                          | Kỳ vọng                                  |
+| -------------------------------------------- | ---------------------------------------- |
+| http://localhost:3001/health                 | `{"status":"ok"}`                        |
+| http://localhost:3001/api/data/qerp-status   | Trạng thái phiên Q-ERP + lần quét gần nhất|
+| http://localhost:3000                         | Màn đăng nhập mã → vào workspace HUSSIO   |
+
+Sau khi vào web: bấm **"Đăng nhập Q-ERP"** → **"Quét tồn kho"** để có dữ liệu đầu tiên, rồi xem các tab Tổng quan / Phân tích / Gợi ý nhập hàng / Tồn kho. Thử Chat AI bằng tiếng Việt.
 
 ---
 
-## Kiểm Tra Hoạt Động
+## Lỗi thường gặp
 
-| URL | Mô tả | Kỳ vọng |
-|-----|-------|---------|
-| http://localhost:3001/health | Backend health check | `{"status":"ok"}` |
-| http://localhost:3001/api/erp/warehouses | Danh sách kho | Dữ liệu từ WMS |
-| http://localhost:3000 | Trang chủ | Giao diện HUSSIO |
-| http://localhost:3000/chat | Chat AI | Hỏi bằng tiếng Việt |
-| http://localhost:3000/dashboard | Dashboard | Tồn kho + đơn hàng |
-
----
-
-## Các Lỗi Thường Gặp
-
-| Lỗi | Nguyên nhân | Cách sửa |
-|-----|-------------|----------|
-| `Cannot find module` | node_modules chưa cài | Chạy `npm install` trong folder đó |
-| `ANTHROPIC_API_KEY is required` | Chưa điền API key | Điền key vào `backend/.env` |
-| `Glink API Error` | Sai partner key / customer code | Kiểm tra lại credentials WMS |
-| `credit balance is too low` | Tài khoản Claude hết credit | Nạp credit tại console.anthropic.com → Billing |
-| `invalid x-api-key` | Sai/thiếu ANTHROPIC_API_KEY | Điền key hợp lệ vào `backend/.env`, restart backend |
-| `CORS error` | Frontend không kết nối được backend | Kiểm tra backend đang chạy port 3001 |
+| Lỗi                              | Nguyên nhân                          | Cách sửa                                            |
+| -------------------------------- | ------------------------------------ | --------------------------------------------------- |
+| `Cannot find module`             | chưa cài deps                        | `npm install` trong `backend/` và `frontend/`       |
+| Chat báo `credit balance too low`| Claude hết credit                    | Nạp credit ở console.anthropic.com → Billing        |
+| Chat báo `invalid x-api-key`     | Sai/thiếu `ANTHROPIC_API_KEY`        | Điền key hợp lệ vào `backend/.env`, khởi động lại    |
+| Dashboard trống / 0 SKU          | Chưa quét hoặc phiên Q-ERP hết hạn   | Bấm "Đăng nhập Q-ERP" → "Quét tồn kho" (hoặc `npm run qerp:login`) |
+| Không đọc được doanh thu         | Sheet chưa mở quyền xem / sai gid    | Mở quyền Viewer + kiểm tra `GOOGLE_SHEET_*`         |
+| Không nhận tin Telegram          | Sai token / chưa có Chat ID          | Kiểm tra `TELEGRAM_*`; gõ `/id` cho bot để lấy ID   |
 
 ---
 
-## Cấu Trúc Project
+## Cấu trúc rút gọn
 
 ```
 hussio-erp-agent/
-├── backend/
-│   ├── .env                ← Điền credentials tại đây
-│   ├── src/
-│   │   ├── lib/
-│   │   │   ├── erpClient.ts      ← Glink WMS API client
-│   │   │   └── telegramBot.ts    ← Telegram bot + báo cáo Q-ERP
-│   │   ├── tools/erpTools.ts     ← Claude tool definitions (12 tools)
-│   │   ├── services/agentService.ts ← AI agent logic
-│   │   ├── routes/erp.ts         ← REST API endpoints
-│   │   └── jobs/scheduler.ts     ← Cron jobs + Telegram
-│   └── package.json
-├── frontend/
-│   ├── .env.local          ← Chỉ cần NEXT_PUBLIC_BACKEND_URL
-│   └── src/
-│       ├── app/
-│       │   ├── page.tsx          ← Trang chủ
-│       │   ├── chat/page.tsx     ← Chat AI
-│       │   └── dashboard/page.tsx ← Dashboard
-│       └── lib/api.ts            ← API calls tới backend
-├── start.bat    ← Khởi động cả 2 server (Windows)
-├── stop.bat     ← Tắt cả 2 server
-└── docker-compose.yml  ← Chạy bằng Docker
+├── backend/   (.env · src/lib qerpScraper·sheetClient·telegramBot · src/services · src/tools/dataTools.ts · src/routes/data.ts · jobs/scheduler.ts)
+├── frontend/  (.env.local · src/app/page.tsx · components/dashboard · lib/api.ts)
+├── start.bat / stop.bat / start-prod.bat / deploy-online.bat
+└── CLAUDE.md · README.md · HUONG_DAN.md · TRIEN-KHAI-TEN-MIEN.md
 ```
+
+> Chi tiết đầy đủ: [CLAUDE.md](./CLAUDE.md).

@@ -31,16 +31,6 @@ export const checkAccess = () =>
 
 // ─── Fetch wrapper (no axios — avoids Node.js bundle issues in Next.js) ────
 
-type Params = Record<string, string | number | boolean | null | undefined>;
-
-function buildQS(params: Params): string {
-  const qs = Object.entries(params)
-    .filter(([, v]) => v !== undefined && v !== null)
-    .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`)
-    .join('&');
-  return qs ? `?${qs}` : '';
-}
-
 async function apiFetch<T = unknown>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${BASE}${path}`, {
     ...init,
@@ -53,9 +43,7 @@ async function apiFetch<T = unknown>(path: string, init?: RequestInit): Promise<
   return res.json() as Promise<T>;
 }
 
-const get  = <T>(path: string, params?: Params) => apiFetch<T>(params ? `${path}${buildQS(params)}` : path);
-const post = <T>(path: string, body?: unknown)  => apiFetch<T>(path, { method: 'POST',   body: JSON.stringify(body) });
-const del  = <T>(path: string, body?: unknown)  => apiFetch<T>(path, { method: 'DELETE', body: JSON.stringify(body) });
+const post = <T>(path: string, body?: unknown) => apiFetch<T>(path, { method: 'POST', body: JSON.stringify(body) });
 
 // ════════════════════════════════════════════════════════
 // CHAT
@@ -113,108 +101,6 @@ export function createStreamingChat(
 
   return () => controller.abort();
 }
-
-// ════════════════════════════════════════════════════════
-// INVENTORY — Tồn kho
-// ════════════════════════════════════════════════════════
-
-export const getInventory     = (params?: { productCode?: string; warehouseCode?: string }) =>
-  get('/erp/inventory', params);
-
-export const getLowStock      = (threshold = 10) =>
-  get('/erp/inventory/lowstock', { threshold });
-
-export const getLocationStock = (params?: { productCode?: string; warehouseCode?: string }) =>
-  get('/erp/inventory/location', params);
-
-export const getStockLog      = (params?: { productCode?: string; warehouseCode?: string; startTime?: string; endTime?: string }) =>
-  get('/erp/inventory/log', params);
-
-// ════════════════════════════════════════════════════════
-// OUTBOUND ORDERS — Đơn xuất kho
-// ════════════════════════════════════════════════════════
-
-export const getOrders = (params?: { orderStatus?: string; startTime?: string; endTime?: string }) =>
-  get('/erp/orders', params);
-
-export const getUnshippedOrders = () =>
-  get('/erp/orders/unshipped');
-
-export const getOrderDetail = (orderNumber: string) =>
-  get(`/erp/orders/${encodeURIComponent(orderNumber)}`);
-
-export const createOutboundOrder = (payload: {
-  orderNumber:     string;
-  warehouseCode:   string;
-  carrier:         string;
-  shippingService?: string;
-  recipientName:   string;
-  recipientPhone?: string;
-  address:         string;
-  city:            string;
-  state:           string;
-  zipCode:         string;
-  countryCode:     string;
-  items:           Array<{ productCode: string; qty: number }>;
-  remark?:         string;
-}) => post('/erp/orders', payload);
-
-export const cancelOrder = (orderNumber: string, reason?: string) =>
-  del(`/erp/orders/${encodeURIComponent(orderNumber)}`, { reason });
-
-// ════════════════════════════════════════════════════════
-// INBOUND ORDERS (ASN) — Đơn nhập kho
-// ════════════════════════════════════════════════════════
-
-export const getInboundOrders = (params?: { asnStatus?: string; startTime?: string; endTime?: string }) =>
-  get('/erp/inbound', params);
-
-export const createInboundOrder = (payload: {
-  warehouseCode: string;
-  asnNumber:     string;
-  expectedDate?: string;
-  items:         Array<{ productCode: string; expectedQty: number }>;
-  remark?:       string;
-}) => post('/erp/inbound', payload);
-
-export const cancelInboundOrder = (asnNumber: string, reason?: string) =>
-  del(`/erp/inbound/${encodeURIComponent(asnNumber)}`, { reason });
-
-// ════════════════════════════════════════════════════════
-// PRODUCTS / WAREHOUSE / CARRIER
-// ════════════════════════════════════════════════════════
-
-export const getProducts   = (params?: { productCode?: string; productName?: string }) =>
-  get('/erp/products', params);
-
-export const getWarehouses = () => get('/erp/warehouses');
-
-export const getCarriers   = () => get('/erp/carriers');
-
-// ════════════════════════════════════════════════════════
-// Q-ERP SUMMARY — Dashboard tổng hợp
-// ════════════════════════════════════════════════════════
-
-export interface ErpSummaryData {
-  inventory: {
-    totalSkus:      number;
-    totalQty:       number;
-    totalAvailable: number;
-    totalFrozen:    number;
-    totalOnway:     number;
-    totalDamaged:   number;
-    lowStockCount:  number;
-  };
-  orders:       { unshippedCount: number };
-  timestamp:    string;
-  qerpConnected: boolean;
-}
-
-export const getErpSummary = () =>
-  apiFetch<{ success: boolean; data: ErpSummaryData }>('/erp/summary').catch(() => null);
-
-export const testQerpConnection = () =>
-  apiFetch<{ success: boolean; message?: string; error?: string }>('/erp/test-connection').catch(() => null);
 
 export const checkHealth = async (): Promise<boolean> => {
   try {
@@ -276,9 +162,6 @@ export const getDataLatest = () =>
 
 export const getRevenueLive = () =>
   apiFetch<{ success: boolean; data: RevenueData }>('/data/revenue').catch(() => null);
-
-export const getDataTrend = (days = 30) =>
-  apiFetch<{ success: boolean; data: Array<{ date: string; actualGMV: number; targetGMV: number; totalSkus: number; lowStock: number }> }>(`/data/trend?days=${days}`).catch(() => null);
 
 export const collectDataNow = () =>
   post<{ success: boolean; data: DaySnapshot; errors: string[] }>('/data/collect');

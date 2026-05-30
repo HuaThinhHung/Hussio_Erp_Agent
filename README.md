@@ -1,235 +1,104 @@
 # HUSSIO ERP AI Agent
 
-An advanced, production-grade enterprise warehouse intelligence solution designed for **HUSSIO** (Vietnamese Premium Men's Office Fashion). It bridges **Q-ERP** (800best / QianYi Glink WMS) and **Claude AI** via Anthropic's Tool Use API, delivering automated stock analysis, interactive chat, real-time dashboards, and smart notifications via Telegram.
+Trung tâm điều hành (AI COO) cho **HUSSIO** — thương hiệu thời trang nam công sở Việt Nam.
+Hệ thống **quét kho Q-ERP mỗi sáng**, **đọc doanh thu từ Google Sheet**, rồi dùng **Claude AI** tóm tắt – phân tích – gợi ý nhập/xả hàng, và gửi **báo cáo Telegram** tự động.
+
+> Mục tiêu: Ban Giám Đốc không cần mở Q-ERP hay Google Sheet — chỉ cần mở Dashboard hoặc Telegram là biết _điều gì đang xảy ra · cần chú ý gì · nên hành động gì_.
+
+> 📘 Tài liệu kiến trúc đầy đủ (cấu trúc thư mục, endpoint, env, cron, tool AI): xem **[CLAUDE.md](./CLAUDE.md)**.
+> 🛠 Hướng dẫn cài đặt từ đầu: **[SETUP_GUIDE.md](./SETUP_GUIDE.md)** · Đưa lên tên miền: **[TRIEN-KHAI-TEN-MIEN.md](./TRIEN-KHAI-TEN-MIEN.md)** · Hướng dẫn cho sếp & nhân viên: **[HUONG_DAN.md](./HUONG_DAN.md)**.
 
 ---
 
-## System Architecture
+## Vì sao không dùng API Q-ERP?
+
+API chính thức của QianYi/Glink tốn ~40 triệu/năm. Thay vào đó hệ thống **đăng nhập + quét portal bằng Playwright** (Chromium giữ phiên đăng nhập trên một máy văn phòng luôn mở), lưu snapshot JSON theo ngày. Không phụ thuộc API trả phí.
+
+## Kiến trúc
 
 ```mermaid
 graph TD
-    subgraph WMS_DATA ["Q-ERP & Glink WMS"]
-        WMS_API["Glink WMS API (Production/Test)"]
-        Scraper["Puppeteer/Playwright Scraper"]
+    subgraph SOURCES ["Nguồn dữ liệu"]
+        Scraper["Playwright Scraper (Q-ERP portal)"]
+        Sheets["Google Sheet (doanh thu, read-only)"]
     end
-
-    subgraph BACKEND ["Backend Service (Express + TypeScript)"]
-        Server["Express.js Server (Port 3001)"]
-        Agent["Claude AI Agent (Anthropic SDK)"]
-        Cron["Node-Cron Scheduler"]
-        Bull["Bull Cache & Queue (Redis)"]
-        Logger["Winston Logger"]
+    subgraph BACKEND ["Backend — Express + TypeScript (3001)"]
+        Collect["collectService → Snapshot JSON theo ngày"]
+        Advisor["advisorService (gợi ý nhập/xả — công thức)"]
+        Agent["Claude AI (Tool Use)"]
+        Cron["node-cron (5h quét · 8h báo cáo · 4h cảnh báo)"]
     end
-
-    subgraph NOTIFICATION ["Notifications"]
-        Telegram["Telegram Bot API"]
+    subgraph OUT ["Trình bày"]
+        Dash["Next.js Dashboard (3000)"]
+        TG["Telegram Bot"]
     end
-
-    subgraph FRONTEND ["Frontend Application (Next.js 14)"]
-        Dash["Next.js Web Dashboard (Port 3000)"]
-        AIChat["Interactive AI Chat Panel"]
-    end
-
-    WMS_API <--> Server
-    Scraper --> |Local Auth Cookie Sync| Server
-    Server <--> Agent
-    Agent <--> Bull
-    Cron --> |Daily Report / Alerts| Telegram
-    Server --> |Push Alerts| Telegram
-    Server <--> Dash
-    Dash <--> AIChat
+    Scraper --> Collect
+    Sheets --> Collect
+    Collect --> Advisor --> Agent
+    Collect --> Agent
+    Agent --> Dash
+    Cron --> TG
+    Collect --> Dash
 ```
 
----
+## Tính năng chính
 
-## Directory Structure
+- **Dashboard hợp nhất:** doanh thu đa kênh (mục tiêu vs thực đạt), tồn kho phân loại (bán chạy / sắp hết / vốn đọng / hàng mới), gợi ý nhập hàng, xu hướng nhiều tháng.
+- **Trợ lý AI (chat web + Telegram):** hỏi đáp bằng tiếng Việt trên **dữ liệu thật** — "tồn mã 428-1 còn bao nhiêu?", "nên nhập gì?", "doanh thu tháng này thế nào?".
+- **Gợi ý nhập/xả hàng** bằng công thức (tốc độ bán + safety stock + lead time) — **không cần** Claude credit.
+- **Telegram tự động:** báo cáo sáng 8h, cảnh báo SKU sắp hết mỗi 4 tiếng, nhắc đăng nhập lại khi phiên Q-ERP hết hạn.
+- **Truy cập 1 mật khẩu chung** (`APP_ACCESS_CODE`) cho sếp & nhân viên; mở được từ LAN hoặc qua Cloudflare Tunnel.
 
-```
-hussio-erp-agent/
-├── backend/                  # Express.js backend (Port 3001)
-│   ├── src/
-│   │   ├── controllers/      # Route controllers (Chat, ERP operations)
-│   │   ├── jobs/             # Node-cron scheduler jobs
-│   │   ├── lib/              # Client wrappers (Glink, Google Sheets, Telegram, Scraper)
-│   │   ├── middlewares/      # Express middlewares (Error handlers, Auth checks)
-│   │   ├── routes/           # REST endpoints
-│   │   ├── scripts/          # Manual automation scripts (Scrape, Login check, Sheets test)
-│   │   ├── services/         # Business logic layer (Claude AI Service, Inventory service)
-│   │   ├── tools/            # Glink WMS JSON schemas for Claude Tool Use
-│   │   └── types/            # TypeScript interface declarations
-│   ├── package.json
-│   └── tsconfig.json
-├── frontend/                 # Next.js 14 frontend (Port 3000)
-│   ├── src/
-│   │   ├── app/              # Next.js Pages & Routes (Chat, Dashboard)
-│   │   ├── components/       # UI Components (Sidebar, Chat input, KPI charts, WMS connector)
-│   │   ├── hooks/            # Custom React hooks (useChat)
-│   │   ├── lib/              # API clients & utilities
-│   │   └── types/            # Frontend data models
-│   ├── package.json
-│   ├── tailwind.config.ts
-│   └── tsconfig.json
-├── start.bat                 # Automation helper: launches backend & frontend with a single click
-├── stop.bat                  # Automation helper: safely terminates dev servers
-├── cai-tu-dong-chay.bat      # Installer: adds the agent to Windows startup folder
-└── go-tu-dong-chay.bat       # Uninstaller: removes the agent from Windows startup
-```
+## Tech stack
 
----
+**Backend:** Express.js · TypeScript · Anthropic Claude SDK (Tool Use) · Playwright · node-cron · Winston
+**Frontend:** Next.js 14 (App Router) · TypeScript · Tailwind CSS · Recharts · Lucide
 
-## Core Features
+## Chạy nhanh
 
-- **Natural Language WMS Agent**: Direct interactive chat with Claude AI to check real-time stock levels, create outbound orders, manage ASN inbound orders, and query WMS carriers in natural language.
-- **Real-Time KPIs & Dashboard**: Custom dashboard showing overall inventory valuations, out-of-stock risk tracking, order execution health status, and system integrations health checkers.
-- **Automated Operations Schedule**: Integrated cron jobs running scheduled checks:
-  - **8:00 AM Warehouse Report**: Full inventory and order status review sent directly to Telegram.
-  - **Low-Stock Alerting**: Instant detection and warnings when high-priority SKUs fall below inventory threshold.
-  - **Unshipped Order Nagging**: Reminds the warehouse crew about pending outbound shipments (`WAIT_SHIP` status).
-- **Claude Tool Use Execution**: Claude dynamically triggers 12 production-grade WMS tools based on chat context.
-
----
-
-## Technology Stack
-
-### Backend
-- **Language**: TypeScript
-- **Runtime**: Node.js
-- **Core Server**: Express.js
-- **AI Integration**: Anthropic Claude SDK (Tool Use / Function Calling)
-- **Task Scheduling**: Node-cron
-- **Scraper / Auth Automator**: Playwright
-- **Message Queuing & Cache**: Bull (Redis-backed) + ioredis
-- **Logging**: Winston
-
-### Frontend
-- **Framework**: Next.js 14 (App Router)
-- **Language**: TypeScript
-- **Styling**: Tailwind CSS
-- **Icons**: Lucide React
-- **Data Visualization**: Recharts
-- **State & Utilities**: clsx, tailwind-merge, date-fns
-
----
-
-## Configuration & Environment Variables
-
-Create a `.env` file in the `backend/` directory using `.env.example` as a template:
-
-| Variable | Required | Description |
-|---|---|---|
-| `ANTHROPIC_API_KEY` | **Yes** | API key from Anthropic Console (console.anthropic.com) |
-| `QERP_BASE_URL` | **Yes** | WMS gateway domain (e.g., `asia.qianyierp.com`) - DO NOT include `https://` |
-| `QERP_PARTNER_ID` | **Yes** | API credential ID (e.g., `GLINK` for production, `GLINKTEST` for sandbox) |
-| `QERP_PARTNER_KEY` | **Yes** | Secret Partner Key provided by 800best support (used to calculate MD5 signatures) |
-| `QERP_CUSTOMER_CODE`| **Yes** | Unique Customer Code assigned in QianYi WMS |
-| `TELEGRAM_BOT_TOKEN`| **Yes** | API token generated by Telegram's @BotFather |
-| `TELEGRAM_CHAT_ID`  | **Yes** | Destination Telegram Chat ID for automated logs and report feeds |
-| `PORT`              | No | Backend port (Defaults to `3001`) |
-
----
-
-## One-Click Windows Automation
-
-For convenience in a desktop/office environment, the root directory includes easy-to-use Windows batch utilities:
-
-- **`start.bat`**: Double-click to automatically check Node.js installation, run `npm install` on first launch for both backend/frontend, start both dev servers minimized in the background, fetch your local network LAN IP (so other office workers can access it), and open the browser at `http://localhost:3000`.
-- **`stop.bat`**: Safe script to kill both background Node dev server processes when wrapping up.
-- **`cai-tu-dong-chay.bat`**: Install shortcut tool. Adds the agent launcher to your Windows Startup folder, meaning HUSSIO ERP AI Agent starts automatically every time the host machine boots up.
-- **`go-tu-dong-chay.bat`**: Removes the agent launcher from your Windows Startup folder.
-
----
-
-## Getting Started
-
-### Prerequisites
-- Node.js (v18.0.0 or higher)
-- Redis Server (Optional, required if caching/queues are activated)
-
-### 1. Manual Backend Installation
 ```bash
-cd backend
-# Copy sample configuration file
-cp .env.example .env
-# Open .env and fill in your WMS, Claude, and Telegram credentials
+# Backend (port 3001)
+cd backend && npm install && npm run dev
 
-# Install dependencies
-npm install
-# Run Express server in development mode
-npm run dev
+# Frontend (port 3000) — cửa sổ khác
+cd frontend && npm install && npm run dev
+
+# Đăng nhập Q-ERP 1 lần để lưu phiên quét (hoặc bấm nút "Đăng nhập Q-ERP" trên web)
+cd backend && npm run qerp:login
 ```
-The backend server runs on `http://localhost:3001`.
 
-### 2. Manual Frontend Installation
+Hoặc trên Windows: double-click **`start.bat`** (chạy cả 2 server + mở trình duyệt). Tắt: **`stop.bat`**.
+Chế độ production: **`start-prod.bat`**. Đưa ra internet 1 click: **`deploy-online.bat`** (Cloudflare tunnel + tự gửi link vào Telegram).
+
+## Cấu hình (`backend/.env`)
+
+Các nhóm biến chính (chi tiết đầy đủ trong [CLAUDE.md](./CLAUDE.md)):
+
+| Nhóm           | Biến tiêu biểu                                                                  |
+| -------------- | ------------------------------------------------------------------------------- |
+| AI (Claude)    | `ANTHROPIC_API_KEY`, `CLAUDE_MODEL`                                              |
+| Telegram       | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` (nhiều ID: ngăn cách dấu phẩy)          |
+| Q-ERP scrape   | `QERP_PORTAL_URL`, `QERP_INVENTORY_URL`, `QERP_WAREHOUSE`, `QERP_HEADLESS=false` |
+| Google Sheet   | `GOOGLE_SHEET_ID`, `GOOGLE_SHEET_REVENUE_GID`, `GOOGLE_SHEET_MONTH_GIDS`, `GOOGLE_SHEET_COST_GID` |
+| Gợi ý nhập     | `ADVISOR_LEAD_TIME_DAYS`, `ADVISOR_SAFETY_DAYS`, `ADVISOR_TARGET_COVER_DAYS`, `ADVISOR_DEAD_AGE_DAYS` |
+| App            | `PORT=3001`, `FRONTEND_URL`, `APP_ACCESS_CODE`                                   |
+
+## API (tóm tắt)
+
+- `GET /health` · `GET /api/status` · `GET /api/auth/check`
+- `POST /api/chat` · `POST /api/chat/stream` (SSE)
+- `GET /api/data/*` — nguồn chính cho dashboard: `inventory-analysis`, `inventory-full`, `inventory-trend`, `purchase-advisory`, `revenue`, `pl`, `monthly-trend`, `qerp-status`, `latest`; `POST` `collect` · `scrape` · `qerp-login` · `analyze` · `sheet-webhook`
+- `POST /api/erp/report/trigger` · `POST /api/erp/test/telegram`
+
+Xem bảng endpoint đầy đủ trong [CLAUDE.md](./CLAUDE.md).
+
+## Bảo trì
+
 ```bash
-cd frontend
-# Install dependencies
-npm install
-# Run Next.js server in development mode
-npm run dev
+cd backend && npm run qerp:login    # đăng nhập lại khi phiên Q-ERP hết hạn
+cd backend && npm run qerp:scrape   # quét thủ công 1 lần
 ```
-The frontend server runs on `http://localhost:3000`. Open `http://localhost:3000` in your web browser.
-
----
-
-## API Endpoints Reference
-
-The backend provides the following REST endpoints to drive the Next.js frontend:
-
-| Method | Endpoint | Description |
-|---|---|---|
-| `GET` | `/health` | Core system service check |
-| `GET` | `/api/status` | Returns system connection state for Claude, Q-ERP & Telegram |
-| `POST` | `/api/chat` | Non-streaming Chat endpoint with Claude AI |
-| `POST` | `/api/chat/stream` | Streaming Chat endpoint (Server-Sent Events) |
-| `GET` | `/api/erp/inventory` | Fetches overall current warehouse inventory |
-| `GET` | `/api/erp/inventory/lowstock` | Filters inventory for items under alert threshold |
-| `GET` | `/api/erp/orders` | Retrieves outbound shipping orders |
-| `GET` | `/api/erp/orders/unshipped` | Filters for pending shipping orders (`WAIT_SHIP`) |
-| `GET` | `/api/erp/inbound` | Fetches ASN inbound shipment orders |
-| `GET` | `/api/erp/warehouses` | Lists available WMS warehouses |
-| `GET` | `/api/erp/carriers` | Retrieves courier/shipping carrier codes |
-| `GET` | `/api/erp/summary` | Combined metrics block for dashboard dashboard charts |
-| `GET` | `/api/erp/test-connection` | Manual ping testing to verify Glink WMS API keys |
-| `POST` | `/api/erp/report/trigger` | Manually trigger and push the Daily WMS Report to Telegram |
-
----
-
-## Claude WMS API Tools (12 Tools)
-
-These functional components are defined as JSON Schemas in `backend/src/tools/erpTools.ts`. When a user requests action in chat, Claude automatically picks and executes the matching tool:
-
-1. `get_inventory`: Checks stock count filtered by SKU and Warehouse.
-2. `get_low_stock_alert`: Retrieves all products whose stocks are below safety levels.
-3. `get_outbound_orders`: Lists recent customer outbound shipments.
-4. `get_unshipped_orders`: Filters specifically for orders pending in the `WAIT_SHIP` state.
-5. `get_order_detail`: Pulls full shipping and item detail lists for a specific Order ID.
-6. `create_outbound_order`: Registers a new outbound delivery record directly into the WMS database.
-7. `cancel_order`: Requests cancellation of an unfulfilled WMS outbound order.
-8. `get_inbound_orders`: Fetches Advanced Shipping Notices (ASN) for supplier arrivals.
-9. `create_inbound_order`: Initiates a new ASN inbound shipment order.
-10. `get_products`: Searches product list, item specifications, and custom SKU labels.
-11. `get_warehouses`: Fetches standard warehouse facility codes.
-12. `get_carriers`: Fetches integrated courier and dispatch shipping agencies.
-
----
-
-## Development & Maintenance
-
-### Scraper Login Credentials
-The system contains scripts in `backend/src/scripts/` to handle Puppeteer/Playwright logins. 
-* To renew automated browser sessions (when cookies expire):
-  ```bash
-  cd backend
-  npm run qerp:login
-  ```
-* To force-fetch raw scraper records:
-  ```bash
-  cd backend
-  npm run qerp:scrape
-  ```
-
----
 
 ## License
 
-Designed exclusively for **HUSSIO Premium Men's Office Wear**. Proprietary and confidential. Internal corporate deployment only.
+Dành riêng cho **HUSSIO**. Proprietary & confidential — triển khai nội bộ.

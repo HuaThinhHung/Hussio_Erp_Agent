@@ -2,153 +2,188 @@
 
 ## Tổng quan
 
-AI Agent quản lý **kho hải ngoại** cho **HUSSIO** (thương hiệu thời trang nam công sở Việt Nam). Ba trụ cột:
+Trung tâm điều hành (AI COO) cho **HUSSIO** — thương hiệu thời trang nam công sở Việt Nam.
+Mục tiêu: Ban Giám Đốc & nhân viên **không cần mở Q-ERP hay Google Sheet** — chỉ cần mở Dashboard hoặc Telegram là biết: _điều gì đang xảy ra · cần chú ý gì · nên hành động gì_.
 
-1. **Lấy toàn bộ dữ liệu kho Q-ERP** (800best / QianYi Glink WMS) qua API.
-2. **AI agent phân tích** dữ liệu kho bằng Claude (Tool Use / Function Calling).
-3. **Thông báo Telegram** tự động (báo cáo, cảnh báo tồn kho, nhắc đơn).
+Ba trụ cột:
 
-**Tech stack:**
+1. **Thu thập dữ liệu kho Q-ERP** — quét (scrape) tự động mỗi sáng, lưu snapshot JSON theo ngày.
+2. **Đọc doanh thu/chi phí từ Google Sheet** (read-only) theo từng kênh bán.
+3. **AI phân tích + Telegram** — Claude tóm tắt, gợi ý nhập/xả hàng, ý tưởng tăng trưởng; báo cáo & cảnh báo tự động qua Telegram.
 
-- Backend: Express.js + TypeScript, port **3001** (cố định)
-- Frontend: Next.js 14 + TypeScript + Tailwind CSS, port **3000** (cố định)
-- AI: Claude Sonnet 4.6 via Anthropic SDK (Tool Use / Function Calling)
-- WMS: 800best / QianYi Glink Overseas Warehouse API
-- Notifications: Telegram Bot API (long-polling + cron báo cáo)
-- Queue: Redis + Bull
+> **Vì sao không dùng API Q-ERP?** API chính thức của QianYi/Glink tốn ~40 triệu/năm. Thay vào đó hệ thống **đăng nhập + quét portal bằng Playwright** (Chromium giữ phiên đăng nhập trên máy văn phòng luôn mở). Không phụ thuộc API trả phí.
 
-> **Giao diện**: theo Brand Guideline HUSSIO — navy `#1B2A41` (xanh đen như logo) trên nền sáng kem/trắng, typography Playfair Display + Inter + JetBrains Mono, tối giản, không glow, bo góc nhỏ.
+## Tech stack
 
-## Cấu trúc thư mục
+- **Backend:** Express.js + TypeScript, port **3001** (cố định)
+- **Frontend:** Next.js 14 (App Router) + TypeScript + Tailwind CSS, port **3000** (cố định)
+- **AI:** Claude (Anthropic SDK, Tool Use) — model qua `CLAUDE_MODEL` (mặc định `claude-sonnet-4-6`)
+- **Scrape kho:** Playwright (`launchPersistentContext`, Chrome thật — QianYi chặn headless)
+- **Doanh thu:** Google Sheet gviz CSV (read-only)
+- **Thông báo:** Telegram Bot API (long-polling + cron)
+
+> **Giao diện:** Brand Guideline HUSSIO — navy `#1B2A41` trên nền kem/trắng, font Inter, tối giản, bo góc nhỏ, không glow.
+
+## Cấu trúc thư mục (as-built)
 
 ```
 hussio-erp-agent/
 ├── backend/
-│   ├── .env                        ← credentials (không commit)
+│   ├── .env                          ← credentials (gitignored)
+│   ├── data/snapshots/YYYY-MM-DD.json← snapshot tồn kho + doanh thu theo ngày
 │   ├── src/
-│   │   ├── server.ts               ← Express app entry point (CORS cho mọi localhost dev)
+│   │   ├── server.ts                 ← Express entry (CORS dev, cổng mã truy cập x-access-code)
 │   │   ├── lib/
-│   │   │   ├── erpClient.ts        ← Glink WMS API client (sign = MD5(bizData+partnerKey))
-│   │   │   ├── telegramBot.ts      ← Telegram bot polling + báo cáo Q-ERP trực tiếp
-│   │   │   └── logger.ts           ← Winston logger
-│   │   ├── tools/erpTools.ts       ← 12 Claude tool definitions + executeTool()
-│   │   ├── services/agentService.ts ← runAgent() + runAgentStream() agentic loop
+│   │   │   ├── qerpScraper.ts         ← Playwright scrape tồn kho + phân loại hot/new/slow/low + vốn đọng
+│   │   │   ├── sheetClient.ts         ← Đọc Google Sheet: doanh thu, P&L, xu hướng tháng (YoY 2025)
+│   │   │   ├── telegramBot.ts         ← Bot polling + báo cáo trực tiếp (đa chat)
+│   │   │   └── logger.ts              ← Winston logger
+│   │   ├── tools/dataTools.ts         ← 4 Claude tool đọc DỮ LIỆU THẬT (snapshot + sheet + advisor)
+│   │   ├── services/
+│   │   │   ├── agentService.ts        ← runAgent() + runAgentStream() — vòng lặp tool-use
+│   │   │   ├── analysisService.ts     ← AI COO viết phân tích/khuyến nghị (1 lần gọi, ngữ cảnh thật)
+│   │   │   ├── advisorService.ts      ← Gợi ý nhập/xả bằng CÔNG THỨC (không cần AI credit)
+│   │   │   ├── collectService.ts      ← collectAll(): scrape + đọc sheet → lưu snapshot
+│   │   │   ├── storageService.ts      ← Đọc/ghi snapshot ngày (+ getLatestInventorySnapshot bỏ qua ngày rỗng)
+│   │   │   └── qerpLoginService.ts    ← Mở cửa sổ đăng nhập Q-ERP từ nút trên web (không cần terminal)
+│   │   ├── controllers/chatController.ts ← /api/chat + /api/chat/stream (SSE)
 │   │   ├── routes/
-│   │   │   ├── chat.ts             ← POST /api/chat, /api/chat/stream
-│   │   │   └── erp.ts              ← GET/POST /api/erp/* (inventory, orders, inbound, summary...)
-│   │   ├── jobs/scheduler.ts       ← node-cron: 8AM báo cáo Q-ERP, 4h low stock, 9AM/2PM orders
-│   │   └── types/index.ts          ← TypeScript types (Glink WMS)
+│   │   │   ├── chat.ts                ← POST /api/chat, /api/chat/stream
+│   │   │   ├── data.ts                ← GET/POST /api/data/* (nguồn chính cho dashboard)
+│   │   │   └── erp.ts                 ← chỉ còn 2 route Telegram (report/trigger, test/telegram)
+│   │   ├── jobs/scheduler.ts          ← node-cron: 5h quét, 8h báo cáo, mỗi 4h cảnh báo sắp hết
+│   │   ├── scripts/                   ← qerpLogin.ts (lưu phiên), qerpScrape.ts (quét thủ công)
+│   │   └── types/index.ts             ← Type chung (Chat/Agent). Type kho chi tiết ở storageService.ts
 │   ├── package.json
 │   └── tsconfig.json
 ├── frontend/
-│   ├── .env.local                  ← NEXT_PUBLIC_BACKEND_URL=http://localhost:3001
-│   ├── postcss.config.js           ← BẮT BUỘC để Tailwind chạy
-│   ├── tailwind.config.ts          ← design tokens navy/cream
+│   ├── .env.local                    ← NEXT_PUBLIC_BACKEND_URL (để trống → same-origin qua Next rewrites)
+│   ├── next.config.mjs               ← rewrites /api → backend 3001 (1 link chạy đủ)
+│   ├── postcss.config.js             ← BẮT BUỘC để Tailwind chạy
+│   ├── tailwind.config.ts            ← design tokens navy/cream
 │   └── src/
-│       ├── app/
-│       │   ├── page.tsx            ← Workspace hợp nhất (sidebar + chat + tabs)
-│       │   ├── layout.tsx          ← Root layout + fonts
-│       │   └── globals.css         ← Base + utility classes brand (light/navy)
+│       ├── app/page.tsx              ← Workspace hợp nhất (chat + 4 tab)
+│       ├── app/layout.tsx · globals.css
 │       ├── components/
-│       │   ├── chat/               ← ChatMessage, ChatInput
-│       │   ├── dashboard/          ← DashboardTab, InventoryTab, OrdersTab, InboundTab
-│       │   └── ui/Sidebar.tsx      ← Sidebar navy
-│       ├── hooks/useChat.ts        ← Chat state + friendly error mapping
-│       ├── lib/api.ts              ← API functions gọi backend Q-ERP
-│       └── types/index.ts          ← Frontend TypeScript types
-├── start.bat   ← Windows: khởi động cả 2 server + mở browser
-├── stop.bat    ← Windows: tắt cả 2 server
-└── SETUP_GUIDE.md ← Hướng dẫn lấy credentials
+│       │   ├── chat/                 ← ChatMessage, ChatInput
+│       │   ├── dashboard/            ← DashboardTab, AnalysisTab, AdvisorTab, InventoryTab
+│       │   └── ui/                   ← Sidebar, AccessGate (màn đăng nhập mã)
+│       ├── hooks/useChat.ts          ← Chat state + map lỗi thân thiện
+│       ├── lib/api.ts                ← Gọi backend (same-origin /api)
+│       └── types/index.ts
+├── start.bat / stop.bat              ← khởi động / tắt cả 2 server (Windows)
+├── start-prod.bat                    ← chạy chế độ production (build + node)
+├── deploy-online.bat / .cjs          ← đưa app ra internet (Cloudflare quick tunnel) + tự gửi link Telegram
+├── RA-SOAT-VA-PLAN.md                ← Rà soát code chết + plan phát triển 5 phase
+└── SETUP_GUIDE.md / TRIEN-KHAI-TEN-MIEN.md / cho-sep-xem-online.bat
 ```
 
-## Glink WMS API — Cách hoạt động
+## Pipeline dữ liệu
 
-- **Endpoint (API gateway):** đặt ở host **800best** — cấu hình qua `QERP_API_URL`.
-  - Test (đã xác nhận chạy): `http://kytest.800best.com/gateway/api/glink`
-  - Prod: lấy URL chính thức từ 800best (kèm partnerKey/customerCode)
-  - ⚠️ `asia.qianyierp.com` là **web portal** (trả HTML/404), KHÔNG phải API.
-- **Method:** POST multipart/form-data
-- **Fields:** `serviceType`, `bizData` (JSON string), `partnerId` (GLINK), `sign`
-- **Signature:** `sign = MD5(bizData + partnerKey)`
-- **Response:** `{ success, code, message, data }`
+1. **05:00 sáng (cron):** kiểm tra phiên đăng nhập Q-ERP còn hạn → `collectAll()` = scrape tồn kho (Playwright) + đọc doanh thu (Sheet) → lưu `data/snapshots/<ngày>.json`. Nếu phiên hết hạn → Telegram nhắc chạy `npm run qerp:login`.
+2. **Snapshot tồn kho** gồm: SKU, tồn khả dụng/đang về, **tốc độ bán 30 ngày**, **số ngày bán còn lại**, **tuổi tồn kho**, **giá vốn**, **giá trị tồn (vốn đọng)**, và nhãn phân loại `hot | new | slow | low | normal`.
+3. **Dashboard** đọc từ `/api/data/*` (snapshot + sheet) — **không** gọi API trả phí.
 
-### 12 Claude Tools (trong erpTools.ts)
+## AI Agent — 4 tool đọc dữ liệu THẬT (`tools/dataTools.ts`)
 
-| Tool                    | serviceType                        | Mô tả             |
-| ----------------------- | ---------------------------------- | ----------------- |
-| `get_inventory`         | GLINK_QUERY_STOCK_DETAIL_NOTIFY ✅ | Tồn kho           |
-| `get_low_stock_alert`   | (client-side filter)               | SKU sắp hết       |
-| `get_outbound_orders`   | GLINK_BATCH_QUERY_ORDER_NOTIFY 🔍  | Đơn xuất kho      |
-| `get_unshipped_orders`  | GLINK_BATCH_QUERY_ORDER_NOTIFY 🔍  | Đơn WAIT_SHIP     |
-| `get_order_detail`      | GLINK_QUERY_ORDER_NOTIFY 🔍        | Chi tiết đơn      |
-| `create_outbound_order` | GLINK_CREATE_ORDER_NOTIFY ✅       | Tạo đơn xuất      |
-| `cancel_order`          | GLINK_CANCEL_ORDER_NOTIFY 🔍       | Hủy đơn           |
-| `get_inbound_orders`    | GLINK_BATCH_QUERY_ASN_NOTIFY ✅    | Đơn nhập kho      |
-| `create_inbound_order`  | GLINK_CREATE_ASN_NOTIFY 🔍         | Tạo ASN           |
-| `get_products`          | GLINK_QUERY_PRODUCT_NOTIFY 🔍      | Tìm sản phẩm      |
-| `get_warehouses`        | GLINK_QUERY_WAREHOUSE_NOTIFY 🔍    | Danh sách kho     |
-| `get_carriers`          | GLINK_QUERY_CARRIER_NOTIFY ✅      | Danh sách carrier |
+| Tool                     | Nguồn                       | Mô tả                                                                       |
+| ------------------------ | --------------------------- | --------------------------------------------------------------------------- |
+| `get_inventory_overview` | snapshot scrape             | Tổng quan kho + top: bán chạy / cần nhập gấp / vốn đọng / hàng mới (rút gọn) |
+| `get_sku_stock`          | snapshot scrape             | Tra cứu tồn theo mã/tên (khớp 1 phần) + tổng gộp biến thể                    |
+| `get_purchase_advisory`  | advisorService (công thức)  | Khuyến nghị BUY/LIQUIDATE + KPI vòng quay kho, vốn đọng                      |
+| `get_revenue_pl`         | Google Sheet                | Doanh thu theo kênh + lời/lỗ tạm tính + xu hướng nhiều tháng (YoY 2025)      |
 
-> ✅ = serviceType đã xác nhận từ docs | 🔍 = inferred từ naming pattern
+> Tool trả về **gọn** (KPI + top-list) để prompt Claude rẻ token. Chat web (`/api/chat`) và Telegram (`@bot <câu hỏi>`) đều dùng chung `agentService`.
 
 ## Backend API Endpoints
 
 ```
 GET    /health
-GET    /api/status                    ← trạng thái cấu hình Claude / Q-ERP / Telegram
-POST   /api/chat                      ← non-streaming chat
-POST   /api/chat/stream               ← SSE streaming
-GET    /api/erp/inventory             ← ?productCode=&warehouseCode=
-GET    /api/erp/inventory/lowstock    ← ?threshold=10
-GET    /api/erp/inventory/location    ← location stock
-GET    /api/erp/inventory/log         ← stock history log
-GET    /api/erp/orders                ← ?orderStatus=WAIT_SHIP
-GET    /api/erp/orders/unshipped
-GET    /api/erp/orders/:orderNumber
-POST   /api/erp/orders                ← create outbound order
-DELETE /api/erp/orders/:orderNumber   ← cancel order
-GET    /api/erp/inbound               ← ?asnStatus=CREATED
-POST   /api/erp/inbound               ← create ASN
-DELETE /api/erp/inbound/:asnNumber
-GET    /api/erp/products
-GET    /api/erp/warehouses
-GET    /api/erp/carriers
-GET    /api/erp/summary               ← tổng hợp dashboard Q-ERP
-GET    /api/erp/test-connection       ← test kết nối Glink thực tế
+GET    /api/status                    ← cờ cấu hình Claude / Q-ERP / Telegram (không cần auth)
+GET    /api/auth/check                ← kiểm tra mã truy cập (cổng web)
+POST   /api/chat                      ← chat (Claude tool-use)
+POST   /api/chat/stream               ← chat SSE streaming
+
+GET    /api/data/latest               ← snapshot mới nhất (doanh thu + tồn kho + AI)
+GET    /api/data/inventory-analysis   ← phân loại hàng (hot/new/slow/low + vốn đọng)
+GET    /api/data/inventory-full       ← toàn bộ SKU (rút gọn) từ snapshot gần nhất
+GET    /api/data/inventory-trend?days=60 ← xu hướng giá trị tồn / vốn đọng / sắp hết
+GET    /api/data/purchase-advisory    ← gợi ý nhập/xả (công thức)
+GET    /api/data/revenue              ← doanh thu LIVE từ Google Sheet
+GET    /api/data/pl?month=5           ← lời/lỗ từng kênh
+GET    /api/data/monthly-trend        ← xu hướng nhiều tháng + so cùng kỳ 2025
+GET    /api/data/qerp-status          ← trạng thái phiên Q-ERP + lần quét gần nhất
+POST   /api/data/qerp-login           ← mở cửa sổ đăng nhập Q-ERP (chạy nền trên máy chủ)
+POST   /api/data/scrape               ← quét tồn kho ngay
+POST   /api/data/collect              ← thu thập ngay (sheet + scrape) → lưu snapshot
+POST   /api/data/analyze              ← Claude phân tích chiến lược → lưu snapshot.ai
+POST   /api/data/sheet-webhook        ← Google Apps Script gọi khi Sheet đổi (đồng bộ tức thời)
+
 POST   /api/erp/report/trigger        ← gửi báo cáo Telegram thủ công
 POST   /api/erp/test/telegram         ← test gửi tin Telegram
 ```
 
-## Environment Variables (backend/.env)
+## Cron Jobs (`scheduler.ts`)
+
+| Thời gian (giờ VN) | Job                                                              |
+| ------------------ | --------------------------------------------------------------- |
+| 05:00 hàng ngày    | Kiểm tra phiên Q-ERP → quét tồn kho + đọc doanh thu → snapshot   |
+| 08:00 hàng ngày    | Cập nhật doanh thu + gửi báo cáo tổng hợp Telegram               |
+| Mỗi 4 tiếng        | Cảnh báo SKU sắp hết (đọc từ snapshot đã phân loại, không gọi API)|
+
+## Telegram Bot (`telegramBot.ts`)
+
+- Long-polling; tin nhắn (hoặc `@bot ...` trong nhóm) → `runAgent()` → trả lời.
+- Đa chat: `TELEGRAM_CHAT_ID` nhận nhiều ID ngăn cách dấu phẩy (chat riêng + nhóm).
+- Lệnh: `/start`, `/report` (báo cáo nhanh — KHÔNG cần Claude credit), `/ton <mã>` (tra tồn 1 SKU), `/id` (xem chat ID), `/clear` (xoá lịch sử).
+- `sendDirectReport()` build báo cáo kho thuần (không cần AI) — dùng cho cron + nút trigger trên dashboard.
+
+## Environment Variables (`backend/.env`)
 
 ```
-ANTHROPIC_API_KEY       ← Claude API key
-CLAUDE_MODEL            ← claude-sonnet-4-6
-QERP_API_URL            ← URL gateway Glink (test: http://kytest.800best.com/gateway/api/glink)
-QERP_BASE_URL           ← asia.qianyierp.com (chỉ tham chiếu — là web portal, KHÔNG phải API)
-QERP_PARTNER_ID         ← GLINK
-QERP_PARTNER_KEY        ← bí mật từ 800best
-QERP_CUSTOMER_CODE      ← mã khách hàng QianYi
-TELEGRAM_BOT_TOKEN      ← bot token
-TELEGRAM_CHAT_ID        ← chat ID nhận thông báo
-REDIS_URL               ← redis://localhost:6379
-FRONTEND_URL            ← http://localhost:3000
+# AI (Claude)
+ANTHROPIC_API_KEY            ← Claude API key (mua credit ở console.anthropic.com)
+CLAUDE_MODEL                 ← claude-sonnet-4-6
+
+# Telegram
+TELEGRAM_BOT_TOKEN           ← bot token
+TELEGRAM_CHAT_ID             ← ID nhận thông báo (nhiều ID: ngăn cách dấu phẩy)
+
+# Q-ERP scrape (Playwright) — KHÔNG dùng API trả phí
+QERP_PORTAL_URL              ← URL trang đăng nhập portal QianYi
+QERP_INVENTORY_URL           ← URL trang tồn kho để quét
+QERP_WAREHOUSE               ← mã kho (vd HUSSIO_01)
+QERP_HEADLESS                ← false (QianYi chặn headless → chạy Chrome thật)
+#   Phiên đăng nhập lưu ở Chromium persistent state (qerp:login 1 lần)
+
+# Google Sheet doanh thu (read-only)
+GOOGLE_SHEET_ID              ← ID file tổng hợp (Cha)
+GOOGLE_SHEET_REVENUE_GID     ← gid tab doanh thu
+GOOGLE_SHEET_MONTH_GIDS      ← map tháng→gid (chọn tab theo tháng hiện tại)
+GOOGLE_SHEET_COST_GID        ← gid tab chi phí (cho P&L)
+GOOGLE_SHEET_REVENUE_MONTH   ← (tuỳ chọn) cố định tháng doanh thu
+SHEET_WEBHOOK_SECRET         ← token bảo vệ /api/data/sheet-webhook
+
+# Gợi ý nhập hàng (advisorService — công thức)
+ADVISOR_LEAD_TIME_DAYS · ADVISOR_SAFETY_DAYS · ADVISOR_TARGET_COVER_DAYS · ADVISOR_DEAD_AGE_DAYS
+
+# App / server
+PORT=3001 · FRONTEND_URL · APP_ACCESS_CODE (mật khẩu chung mở web) · LOG_LEVEL · NODE_ENV
 ```
 
-## Cron Jobs (scheduler.ts) — thông báo Telegram tự động
+> `QERP_PARTNER_KEY` / `QERP_CUSTOMER_CODE` / `QERP_BASE_URL` chỉ còn dùng cho **cờ trạng thái** ở `/api/status` (di sản thời API trả phí — hệ thống không còn gọi API Glink).
 
-| Thời gian       | Job                                                        |
-| --------------- | ---------------------------------------------------------- |
-| 08:00 hàng ngày | Báo cáo Q-ERP tổng hợp (tồn kho + đơn chờ xuất + SKU thấp) |
-| Mỗi 4 tiếng     | Cảnh báo tồn kho thấp (≤15 cái)                            |
-| 09:00 & 14:00   | Nhắc đơn chưa xuất kho                                     |
-| Thứ 2 08:30     | Tóm tắt tuần                                               |
+## Nguồn dữ liệu Google Sheet (mở rộng — Phase 4)
 
-## Telegram Bot (telegramBot.ts)
+File tổng hợp **Cha** + 4 file con theo kênh (mục tiêu: quét đủ → đưa lên web realtime):
 
-- Long-polling nhận tin nhắn → đưa vào `runAgent()` (Claude phân tích Q-ERP) → trả lời.
-- Lệnh: `/start` (hướng dẫn), `/report` (báo cáo nhanh, KHÔNG cần Claude API), `/clear` (xoá lịch sử).
-- `sendDirectReport()` build báo cáo Q-ERP thuần (không cần AI) — dùng cho cron + nút trigger trên dashboard.
+- **Tổng hợp (Cha):** `docs.google.com/spreadsheets/d/18HrC7Vc6t2TNyCHHoMph1JBxBy-xBg8I-_woB9Vzy18`
+- **Shopee:** `.../d/1Ip6DKIluu8m88pVCYqAfv34LmFXPqC5DSxNWBJQATB8`
+- **TikTok:** `.../d/1zDCt2_6P9XZgGZ_btiO552Iiyf0yUqIgjjBKPBsKQPQ`
+- **Facebook:** `.../d/1e-974qmSDm6UiC5rVzdTO62S4Juvzsab`
+- **Web:** `.../d/1q3ES1Jbq_-nXZVTgiM7KLSoeTq4WR_b5fvw8tXuwUVw`
+
+> Hiện `sheetClient.ts` đọc file tổng hợp (doanh thu + chi phí). Việc đọc thêm 4 file con (GMV/ROI từng kênh) là hạng mục Phase 4 — xem `RA-SOAT-VA-PLAN.md`.
 
 ## Cách chạy
 
@@ -159,580 +194,17 @@ cd backend && npm run dev
 # Terminal 2 — Frontend (port 3000)
 cd frontend && npm run dev
 
-# Hoặc: double-click start.bat (Windows)
+# Đăng nhập Q-ERP 1 lần (lưu phiên Chromium) — hoặc bấm nút "Đăng nhập Q-ERP" trên web
+cd backend && npm run qerp:login
+
+# Hoặc Windows: double-click start.bat
 ```
 
 ## Conventions
 
-- Tất cả response tiếng Việt
-- Field names Glink: `productCode` (không phải `sku`), `orderNumber` (không phải `orderId`)
-- Tồn kho: `availableQty` | `frozenQty` | `onwayQty` | `totalQty`
-- Order status: `WAIT_SHIP` | `SHIPPED` | `COMPLETED` | `CANCELLED`
-- ASN status: `CREATED` | `RECEIVED` | `COMPLETED` | `CANCELLED`
-- Số tiền format: `1,500,000đ`
-- Kho chính HUSSIO: `HUSSIO_01`
-
-# HUSSIO AI OPERATIONS CENTER
-
-## Strategic Roadmap 2026
-
----
-
-# Project Vision
-
-HUSSIO AI Operations Center là trung tâm điều hành doanh nghiệp sử dụng AI để phân tích dữ liệu từ:
-
-- Q-ERP Warehouse
-- Google Sheets
-- Telegram
-- Claude AI
-- Dữ liệu vận hành nội bộ
-
-Mục tiêu không phải tạo dashboard.
-
-Mục tiêu là tạo ra một AI COO (Chief Operating Officer) hỗ trợ Ban Giám Đốc đưa ra quyết định mỗi ngày.
-
----
-
-# Current Reality
-
-Q-ERP không cấp API miễn phí.
-
-Chi phí API chính thức khoảng 40 triệu VNĐ/năm.
-
-Giải pháp hiện tại:
-
-- Claude Code Pro
-- Chrome Automation
-- Playwright
-- OCR
-- Screenshot Intelligence
-- Daily Data Snapshot
-
-Hệ thống sẽ tự động đăng nhập Q-ERP mỗi sáng.
-
-AI sẽ:
-
-- Chụp màn hình
-- Quét dữ liệu
-- Trích xuất dữ liệu
-- Chuẩn hóa dữ liệu
-- Lưu snapshot
-
-Không phụ thuộc API chính thức.
-
----
-
-# MASTER DATA SOURCES
-
-## Source 1 — Q-ERP
-
-Thu thập toàn bộ:
-
-### Inventory
-
-- SKU
-- Product Name
-- Stock Quantity
-- Warehouse
-- Inventory Value
-
-### Outbound
-
-- Orders
-- Pending Orders
-- Cancelled Orders
-- Shipping Performance
-
-### Inbound
-
-- ASN
-- Receiving Status
-- Delayed ASN
-
-### Warehouse
-
-- Warehouse Capacity
-- Utilization
-- Inventory Movement
-
----
-
-## Source 2 — Google Sheets
-
-Thu thập:
-
-### Revenue
-
-- Daily Revenue
-- Monthly Revenue
-- Revenue By Channel
-
-### Marketing
-
-- Facebook Ads
-- TikTok Ads
-- Google Ads
-
-### Operations
-
-- Payroll
-- Rent
-- Logistics
-- Software Costs
-
-### Business Metrics
-
-- ROAS
-- Profit Margin
-- CAC
-- AOV
-- Conversion Rate
-
----
-
-## Source 3 — Internal Reports
-
-- Manual Reports
-- Excel Files
-- Business Notes
-- Planning Documents
-
----
-
-# DAILY DATA PIPELINE
-
-05:00 AM
-
-AI Agent tự động:
-
-1. Mở Chrome
-2. Đăng nhập Q-ERP
-3. Chụp toàn bộ dữ liệu quan trọng
-4. OCR dữ liệu
-5. Chuẩn hóa dữ liệu
-6. Lưu JSON Snapshot
-7. Lưu Database
-8. So sánh với ngày hôm trước
-
----
-
-# AI AGENT ECOSYSTEM
-
-## Executive Agent
-
-Vai trò:
-
-CEO Assistant
-
-Nhiệm vụ:
-
-- Tóm tắt doanh nghiệp
-- Phát hiện vấn đề
-- Đề xuất hành động
-
-Ví dụ:
-
-"Doanh thu giảm 12% tuần này"
-
-"SKU HUNI đang tăng trưởng mạnh"
-
-"Nên nhập thêm 300 sản phẩm"
-
----
-
-## Inventory Agent
-
-Theo dõi kho.
-
-Phân tích:
-
-- SKU sắp hết hàng
-- SKU tồn kho thấp
-- SKU tồn kho cao
-- SKU bán chậm
-
-Đề xuất:
-
-BUY
-HOLD
-LIQUIDATE
-
----
-
-## Purchasing Agent
-
-AI quyết định nhập hàng.
-
-Dựa trên:
-
-- Tồn kho
-- Tốc độ bán
-- Mùa vụ
-- Doanh thu
-
-Kết quả:
-
-Mỗi SKU sẽ có:
-
-BUY
-HOLD
-REDUCE
-STOP
-
----
-
-## Revenue Agent
-
-Theo dõi doanh thu.
-
-Phân tích:
-
-- Doanh thu theo ngày
-- Doanh thu theo tháng
-- Xu hướng tăng trưởng
-
----
-
-## Marketing Agent
-
-Phân tích:
-
-- ROAS
-- CPA
-- CAC
-- Ad Performance
-
-Đề xuất:
-
-- Tăng ngân sách
-- Giảm ngân sách
-- Tắt chiến dịch
-
----
-
-## Operations Agent
-
-Theo dõi:
-
-- Chi phí
-- Nhân sự
-- Logistics
-- Hiệu suất vận hành
-
----
-
-## Growth Agent
-
-Nhiệm vụ:
-
-Tìm cơ hội tăng trưởng.
-
-Ví dụ:
-
-- Danh mục sản phẩm mới
-- Chương trình khuyến mãi
-- Kênh bán hàng mới
-- Ý tưởng nội dung
-
----
-
-# EXECUTIVE DASHBOARD
-
-## Overview
-
-Hiển thị:
-
-- Revenue
-- Profit
-- Inventory
-- Orders
-- ASN
-- Growth
-
----
-
-## AI Insights
-
-Mỗi ngày:
-
-AI tự viết báo cáo.
-
-Không hiển thị số liệu khô.
-
-Hiển thị kết luận.
-
-Ví dụ:
-
-"Doanh thu tăng 18%"
-
-"Kho còn đủ hàng trong 42 ngày"
-
-"Nên nhập thêm dòng sơ mi HUNI"
-
----
-
-## Purchasing Advisor
-
-Bảng đề xuất nhập hàng.
-
-Columns:
-
-- SKU
-- Stock
-- Sales Velocity
-- Forecast Days Left
-- Recommendation
-
-Actions:
-
-BUY
-HOLD
-LIQUIDATE
-
----
-
-# TELEGRAM COMMAND CENTER
-
-Morning Report
-
-08:00 AM
-
-Tự động gửi:
-
-- Doanh thu
-- Tồn kho
-- SKU sắp hết
-- SKU bán tốt
-- SKU tồn lâu
-
----
-
-Alert Engine
-
-Cảnh báo ngay khi:
-
-- Hết hàng
-- Đơn tồn đọng
-- ASN quá hạn
-- Doanh thu giảm mạnh
-- Ads hoạt động kém
-
----
-
-# FUTURE PHASES
-
-## Phase 1
-
-Data Collection Layer
-
-Q-ERP + Sheets + Snapshot
-
-## Phase 2
-
-AI Analysis Layer
-
-Multi-Agent System
-
-## Phase 3
-
-Decision Support Layer
-
-Recommendations
-
-Forecast
-
-Planning
-
-## Phase 4
-
-Autonomous Business Assistant
-
-AI chủ động:
-
-- Phát hiện vấn đề
-- Đề xuất giải pháp
-- Gửi cảnh báo
-- Viết báo cáo
-
----
-
-# SUCCESS METRIC
-
-Mục tiêu cuối cùng:
-
-Ban Giám Đốc không cần mở Q-ERP.
-
-Không cần mở Google Sheets.
-
-Chỉ cần mở Dashboard hoặc Telegram.
-
-AI sẽ tự tổng hợp:
-
-- Điều gì đang xảy ra
-- Điều gì cần chú ý
-- Điều gì cần hành động
-
-Mỗi ngày.
-
-Tôi muốn làm kế hoạch để nâng cấp project này hoàn chỉnh , hiện tại q-erp ko cấp api tốn 40tr mua nên tôi đã làm ra cách dùng gói claude code pro truy cập chrome quét chụp ảnh lưu dữ liệu mỗi sáng kho q-erp , còn về api claude làm AI Agent tôi sẽ mua 5 đô claude console Về phần dự án tôi muốn nâng cấp như sao , website này sẽ lấy toàn bộ thông tin của kho q-erp mỗi sáng chụp scan quét claude pro Phần AI Agent tôi muốn nó nhìn các thông số kho - google sheet về Doanh thu Chi phi Vận hành Nội Dùng Phân Tích Ý Tưởng Trong kho q-erp với google sheet nhiều dữ liệu lắm , tôi ko nắm hết do tôi là dev lõ vibe coding nhưng tôi sẽ xây ra để sếp sử dụng vài nhân viên Bạn lên kế hoạch gà sót lấy đủ thông tin kho q-erp cả google sheet gà tất cả lấy hết cả về trang api của bên kho q-erp cấp Giờ thì add thêm vài model AI Agent giúp mình tóm tắt nội dung - phân tích - ý tưởng - đưa ra quyết định Trong kho hàng quá nhập xuất doanh thu kho tồn này nọ giúp đưa tôi ra kế hoạch hàng cần nhập và không , những món bán được nên nhập thêm , đưa ra ý tưởng phát triển doanh thu các thứ , tháng nào tăng tưởng chậm cần ưu tiên hơn , nhiều thứ quá dev lõ không biết miêu tả sao cho đúng bạn cứ tự lên kế hoạch và làm giúp tôi Giờ thì plan kế hoạch vào file md đi để thêm ý tưởng hãy quét lại tổng folder , giúp tổng ra file md nào đó đi
-
-# Implementation Plan — HUSSIO ERP AI Agent BI Upgrade
-
-## Executive Summary & Background
-
-Since official Q-ERP (Glink WMS) APIs are highly expensive (40M VND), this plan solidifies the cost-effective alternative:
-
-1. **Daily Morning Scraping Pipeline**: An automated Chromium scraper (Playwright) logs in every morning, captures WMS stock levels, pulls recent shipment orders, and stores snapshots.
-2. **Google Sheets Financial Sync**: Real-time read-only sync of financial parameters (Revenue, operational costs, marketing data, and media content).
-3. **Multi-Agent Reasoning (Claude Console API)**: Employs a tiered agent system using Claude 3.5 Sonnet to digest inventory velocity, calculate margins, and output exact purchasing recommendations (buy/hold), slow-growth month priorities, and revenue expansion strategies.
-
-This upgrade is tailored for executive decision-makers (your boss) and key operational staff, turning raw data into clear, human-readable operational guidelines.
-
----
-
-## User Review Required
-
-> [!IMPORTANT]
-> **1. Scraping Session Maintenance (MFA & Cookies)**
-> Since Q-ERP requires periodic login credentials, we will implement an automatic session validation system. If cookies expire, a Telegram alert will immediately prompt the developer to run `npm run qerp:login` once to renew the Chromium state.
->
-> **2. Claude API Budget Control**
-> Using a $5 Claude Console credit requires careful token size management. We will implement smart summaries of inventory (compressing 1000s of rows into high-priority outlier lists) so that Claude prompts are highly compact and cost-efficient.
->
-> **3. Google Sheet Schema Dependencies**
-> To extract Revenue, Cost, Operations, and Media Content successfully, the Google Sheet must maintain consistent column offsets. We will build a flexible parser with robust fallback mechanisms to handle layout drift.
-
----
-
-## Proposed Architectural Changes
-
-```mermaid
-graph TD
-    subgraph DATA_INBOUND ["Data Pipeline"]
-        Playwright["Playwright Scraper (Every Morning)"]
-        GSheets["Google Sheets Parser (Live Csv)"]
-    end
-
-    subgraph DATA_STORAGE ["Storage & Cache"]
-        Snapshots["Daily JSON Snapshots"]
-        Cache["Redis Inventory Cache"]
-    end
-
-    subgraph INTELLIGENCE_AGENT ["Multi-Agent Reasoning Core (Claude API)"]
-        Summarizer["Summarizer Agent"]
-        Analyst["Financial & Operations Analyst"]
-        Strategist["Growth & Content Strategist"]
-        Decision["Purchasing Decision Maker"]
-    end
-
-    subgraph PRESENTATION ["User Presentation"]
-        BI_Dash["Next.js BI Dashboard (P&L, Actions)"]
-        Telegram_Feed["Telegram Executive Feed"]
-        Chat_Advisor["Interactive Advisor Chat"]
-    end
-
-    Playwright --> |Run 5:00 AM| Snapshots
-    GSheets --> |On Demand Cache| Cache
-    Snapshots --> Cache
-
-    Cache --> Summarizer
-    Summarizer --> |Staged Context| Analyst
-    Analyst --> |Operational KPIs| Strategist
-    Strategist --> |Draft Plans| Decision
-    Decision --> |Approved Decisions| PRESENTATION
+- Tất cả response **tiếng Việt**.
+- Field tồn kho: `availableQty` | `frozenQty` | `onwayQty` | `totalQty`; nhãn `tag`: `hot|new|slow|low|normal`.
+- Tên mã sản phẩm: `productCode` (không phải `sku`).
+- Số tiền format: `1,500,000đ`. Kho chính: `HUSSIO_01`.
+- AI **chỉ nêu số khi đã gọi tool** và có dữ liệu thật; nếu chưa có snapshot → nói rõ cần quét, không bịa.
 ```
-
----
-
-## Proposed Changes by Component
-
-### 1. Data Pipeline Upgrade (Q-ERP Scraper & Google Sheets)
-
-#### [MODIFY] [qerpScraper.ts](file:///d:/Du_An/hussio-erp-agent/backend/src/lib/qerpScraper.ts)
-
-- Refactor scraper to run headlessly using Playwright.
-- Automate daily schedule (cron job at 5:00 AM) to crawl Q-ERP dashboard.
-- Capture key HTML elements: Total active SKU counts, outbound fulfillment speeds, active warehouse capacities, and pending packages.
-- Save structured JSON snapshots labeled by date (e.g. `backend/data/snapshots/qerp-2026-05-30.json`).
-
-#### [MODIFY] [sheetClient.ts](file:///d:/Du_An/hussio-erp-agent/backend/src/lib/sheetClient.ts)
-
-- Expand Sheets CSV parser to extract:
-  - **Revenue tab**: Channel sales (Facebook, Shopee, TikTok, Web) + daily velocity.
-  - **Cost tab**: Logistics, packaging, returns, and inventory acquisition costs.
-  - **Operations tab**: Employee work hours, warehouse rental cost, and packing materials expenses.
-  - **Content / Media tab**: Ad-spend metrics, content viral ratings, and media marketing campaigns.
-
----
-
-### 2. Multi-Model AI Agent System (Intelligence Layer)
-
-#### [NEW] [multiAgentService.ts](file:///d:/Du_An/hussio-erp-agent/backend/src/services/multiAgentService.ts)
-
-Implement a tiered agent model with specialized prompts:
-
-1.  **Summarizer Agent (Claude 3.5 Haiku / Sonnet)**: Digests bulk WMS and Google Sheets raw datasets, extracting outliers (e.g., SKUs with zero sales in 30 days, items that suddenly spiked by 300%).
-2.  **Financial & Operations Analyst Agent**: Computes gross margins, SKU turnover times (inventory holding days), logistics-to-revenue ratios, and channels with dropping performance.
-3.  **Growth & Content Strategist Agent**: Compares ad spend to revenue growth. Suggests marketing pivots (e.g., "SKU Shirt-449 is selling fast but has 0 ad videos; allocate TikTok content to it").
-4.  **Purchasing Decision Maker Agent**: Formulates final purchasing orders. Outputs a structured JSON recommendation list:
-    ```json
-    [
-      {
-        "sku": "SOM-449-L",
-        "action": "BUY",
-        "quantity": 150,
-        "reason": "High velocity (12 units/day), margin 62%, safety stock depleted in 4 days."
-      },
-      {
-        "sku": "QUAN-A12",
-        "action": "HOLD",
-        "quantity": 0,
-        "reason": "High holding cost, sales velocity dropped by 40% over Shopee."
-      }
-    ]
-    ```
-
-#### [NEW] [advisorTools.ts](file:///d:/Du_An/hussio-erp-agent/backend/src/tools/advisorTools.ts)
-
-Create new Claude Tools to expose these financial/operational datasets to the AI Agent during active chat:
-
-- `get_financial_pl`: Retrieves calculated profit-and-loss reports for active months.
-- `get_marketing_content_metrics`: Fetches ad cost vs channel revenue metrics.
-- `get_purchase_advisory`: Fetches automated restock/hold lists for all active SKUs.
-
----
-
-### 3. Frontend Upgrades (Next.js 14 Web UI)
-
-#### [NEW] [AdvisorTab.tsx](file:///d:/Du_An/hussio-erp-agent/frontend/src/components/dashboard/AdvisorTab.tsx)
-
-Build a premium, executive-focused dashboard page with rich aesthetics (navy/emerald tones, smooth micro-animations):
-
-- **KPI Scorecards**: Monthly Profit Margin %, Total Operational Expenses, Ad Spend Efficiency (ROAS), and Stock Turnover Ratio.
-- **Purchasing Advice Table**:
-  - Interactive grid showing SKUs, current stock, monthly sales velocity, unit cost, and AI Action badges (`[PRIORITY BUY]`, `[HOLD]`, `[LIQUIDATE]`).
-  - "Generate ASN Draft" button: Instantly converts prioritized "BUY" items into WMS Advanced Shipping Notices.
-- **Financial Chart Grid**: Recharts visual graphs displaying Monthly Targets vs Realtime revenue by channels.
-- **Growth Advisor Sidebar**: Collapsible panel with bulleted strategical ideas refreshed daily (e.g. priority products, slow-growth month alerts).
-
----
-
-## Verification Plan
-
-### Automated Tests
-
-1.  **Scraper Session Validation**:
-    - Test command to verify Playwright login state: `npm run qerp:login`.
-    - Assert that `qerp-auth.json` cookie file is successfully populated.
-2.  **Sheets Parser Integrity**:
-    - Run test suite on `sheetClient.ts` to assert that mock HTML/CSV strings containing typical HUSSIO revenue templates are parsed with 100% mathematical accuracy.
-3.  **Agent Decision JSON Schema Verification**:
-    - Pass mock inventory lists to the AI Agent service and validate that the output strictly conforms to the purchasing recommendation JSON schema.
-
-### Manual Verification
-
-1.  **Daily Scraper Simulation**:
-    - Run manual scraper trigger command `npm run qerp:scrape` and verify that a structured snapshot is properly generated in `backend/data/snapshots/`.
-2.  **Dashboard Visual Integrity Check**:
-    - Open Next.js app in the browser (`http://localhost:3000`), navigate to the new **Advisor Tab**, and confirm smooth render transitions and responsive layout across desktop and mobile views.
