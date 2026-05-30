@@ -238,6 +238,30 @@ async function buildInventoryReport(): Promise<string> {
   return lines.join('\n');
 }
 
+/** Tra tồn kho 1 SKU theo mã/tên (KHÔNG cần AI). Dùng cho lệnh /ton <mã> */
+async function buildSkuLookup(query: string): Promise<string> {
+  const snap  = await getLatestInventorySnapshot();
+  const items = snap?.inventory?.items ?? [];
+  if (!items.length) return '📦 Chưa có dữ liệu tồn kho. Vào web bấm *Quét ngay* (hoặc *Đăng nhập Q-ERP*).';
+
+  const q     = query.toLowerCase();
+  const exact = items.filter((i) => i.productCode.toLowerCase() === q);
+  const found = (exact.length ? exact : items.filter(
+    (i) => i.productCode.toLowerCase().includes(q) || (i.productName ?? '').toLowerCase().includes(q)
+  )).slice(0, 8);
+
+  if (!found.length) return `🔎 Không tìm thấy mã/sản phẩm khớp "*${query}*".`;
+
+  const lines: string[] = [`📦 *Tồn kho khớp "${query}"* (${found.length} mã):`, ``];
+  for (const i of found) {
+    const days = i.daysLeft && i.daysLeft < 999 ? ` · còn ~${Math.round(i.daysLeft)} ngày` : '';
+    const onway = i.onwayQty ? ` · đang về ${i.onwayQty}` : '';
+    lines.push(`*${i.productCode}* — ${i.productName}`);
+    lines.push(`   Tồn *${i.totalQty}* · khả dụng *${i.availableQty}*${onway} · bán ${(i.avgDailySales ?? 0).toFixed(1)}/ngày${days}`);
+  }
+  return lines.join('\n');
+}
+
 // ─── Message handler ─────────────────────────────────────────
 
 async function handleMessage(chatId: number, userText: string) {
@@ -339,6 +363,7 @@ async function pollLoop() {
             '📋 Tạo phiếu nhập hàng ASN\n\n' +
             '*Lệnh có sẵn:*\n' +
             '• /report — Báo cáo + nút xem từng kênh bán hàng\n' +
+            '• /ton <mã> — Tra tồn kho 1 sản phẩm (vd: /ton 428-1)\n' +
             '• /clear — Xoá lịch sử trò chuyện\n' +
             '• /start — Xem hướng dẫn\n\n' +
             '💡 Trong báo cáo có nút *Facebook · Shopee · TikTok · Website* — bấm để xem riêng từng kênh.\n\n' +
@@ -361,6 +386,14 @@ async function pollLoop() {
           } catch (err) {
             await sendReply(chatId, '❌ Không thể tạo báo cáo. Kiểm tra lại credentials trong .env');
           }
+          continue;
+        }
+
+        // /ton <mã> — tra tồn kho 1 SKU (KHÔNG cần AI/credit, chạy ngay trong nhóm). vd: /ton 428-1
+        if (cmd === '/ton' || cmd === '/sku' || cmd === '/tonkho') {
+          const q = text.replace(/^\/\S+\s*/, '').trim();
+          if (!q) { await sendReply(chatId, 'Cú pháp: `/ton <mã>` — ví dụ: `/ton 428-1`'); continue; }
+          await sendReply(chatId, await buildSkuLookup(q));
           continue;
         }
 
