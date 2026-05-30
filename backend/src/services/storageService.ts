@@ -159,12 +159,12 @@ export async function getLatestSnapshot(): Promise<DaySnapshot | null> {
   return getSnapshot(dates[0]);
 }
 
-/** Snapshot mới nhất CÓ tồn kho (bỏ qua ngày chỉ có doanh thu / scrape lỗi) */
+/** Snapshot mới nhất CÓ tồn kho THẬT (>0 SKU) — bỏ qua ngày chỉ có doanh thu / scrape lỗi rỗng */
 export async function getLatestInventorySnapshot(): Promise<DaySnapshot | null> {
   const dates = await listSnapshotDates(); // mới → cũ
   for (const d of dates) {
     const s = await getSnapshot(d);
-    if (s?.inventory) return s;
+    if (s?.inventory && s.inventory.totalSkus > 0) return s;
   }
   return null;
 }

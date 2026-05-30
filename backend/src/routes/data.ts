@@ -101,7 +101,7 @@ router.get('/inventory-trend', async (req: Request, res: Response) => {
     const days  = parseInt(req.query.days as string) || 60;
     const snaps = await getRecentSnapshots(days);
     const data  = snaps
-      .filter((s) => s.inventory)
+      .filter((s) => s.inventory && s.inventory.totalSkus > 0)
       .map((s) => ({
         date:           s.date,
         stockValue:     s.inventory!.totalStockValue,

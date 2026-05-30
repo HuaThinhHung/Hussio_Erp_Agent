@@ -270,6 +270,13 @@ export async function scrapeInventory(): Promise<InventoryData> {
     }, null, 2)).catch(() => {});
 
     const data = parseInventory(summary, items);
+
+    // Quét được 0 SKU = phiên Q-ERP hết hạn / trang chưa tải đúng → KHÔNG để ghi đè dữ liệu tốt
+    if (data.totalSkus === 0) {
+      await page.screenshot({ path: path.resolve(__dirname, '../../data/qerp-debug.png') }).catch(() => {});
+      throw new Error('Quét được 0 SKU — phiên Q-ERP có thể đã hết hạn. Bấm "Đăng nhập Q-ERP" để đăng nhập lại rồi quét.');
+    }
+
     logger.info(`[Scraper] Tồn kho: ${data.totalSkus} SKU · ${data.totalAvailable} khả dụng · hot ${data.hotCount} · mới ${data.newCount} · chậm ${data.slowCount} · sắp hết ${data.lowStockCount}`);
     return data;
   } finally {
