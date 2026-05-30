@@ -58,6 +58,7 @@ app.use('/api/', limiter);
 // ============ Khoá truy cập (opt-in) ============
 // Đặt APP_ACCESS_CODE trong .env để bật. Trống = không khoá (mặc định).
 // Yêu cầu header 'x-access-code' khớp; bỏ qua /status (chỉ là cờ cấu hình) & webhook (token riêng).
+// ⚠️ Đổi APP_ACCESS_CODE cần khởi động lại backend (env chỉ đọc lúc khởi động).
 const ACCESS_CODE = (process.env.APP_ACCESS_CODE || '').trim();
 app.use('/api', (req, res, next) => {
   if (!ACCESS_CODE) return next();
