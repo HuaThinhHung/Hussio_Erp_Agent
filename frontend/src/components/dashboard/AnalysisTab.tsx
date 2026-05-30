@@ -6,8 +6,11 @@ import {
   Boxes, Wallet, PackageX, TrendingUp, DollarSign, Percent, BarChart3, AlertCircle,
 } from 'lucide-react';
 import {
-  getInventoryAnalysis, scrapeInventoryNow, getProfitLoss,
-  InventoryAnalysis, AnalysisItem, StockTag, ProfitLoss,
+  ComposedChart, Bar, Line, XAxis, YAxis, Tooltip, CartesianGrid, Legend, ResponsiveContainer,
+} from 'recharts';
+import {
+  getInventoryAnalysis, scrapeInventoryNow, getProfitLoss, getInventoryTrend,
+  InventoryAnalysis, AnalysisItem, StockTag, ProfitLoss, InventoryTrendPoint,
 } from '@/lib/api';
 import QerpConnect from './QerpConnect';
 import { cn } from '@/lib/utils';
@@ -38,18 +41,21 @@ const TAG_META: Record<StockTag, { label: string; cls: string; dot: string }> = 
 export default function AnalysisTab({ onAskAI }: AnalysisTabProps) {
   const [data, setData]       = useState<InventoryAnalysis | null>(null);
   const [plData, setPlData]   = useState<ProfitLoss | null>(null);
+  const [trend, setTrend]     = useState<InventoryTrendPoint[]>([]);
   const [loading, setLoading] = useState(true);
   const [scraping, setScraping] = useState(false);
   const [toast, setToast]     = useState('');
 
   const fetchData = async (quiet = false) => {
     if (!quiet) setLoading(true);
-    const [res, plRes] = await Promise.all([
+    const [res, plRes, trendRes] = await Promise.all([
       getInventoryAnalysis(),
-      getProfitLoss()
+      getProfitLoss(),
+      getInventoryTrend(),
     ]);
     if (res?.success) setData(res.data);
     if (plRes?.success) setPlData(plRes.data);
+    if (trendRes?.success) setTrend(trendRes.data);
     if (!quiet) setLoading(false);
   };
 
@@ -186,6 +192,9 @@ export default function AnalysisTab({ onAskAI }: AnalysisTabProps) {
         </div>
       </div>
 
+      {/* ── Xu hướng tồn kho theo thời gian ───────────────── */}
+      <InventoryTrendSection data={trend} />
+
       {/* ── 4 bảng xếp hạng ───────────────────────────────── */}
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
         <SkuPanel
@@ -201,6 +210,50 @@ export default function AnalysisTab({ onAskAI }: AnalysisTabProps) {
           title="Hàng mới" subtitle="Mới nhập kho gần đây" icon={<Sprout strokeWidth={1.75} className="w-4 h-4 text-sky-600" />}
           accent="sky" items={data.newArrivals} mode="new" />
       </div>
+    </div>
+  );
+}
+
+function InventoryTrendSection({ data }: { data: InventoryTrendPoint[] }) {
+  const fmtAxis = (v: number) => (v >= 1e9 ? `${(v / 1e9).toFixed(1)}t` : v >= 1e6 ? `${Math.round(v / 1e6)}tr` : String(v));
+  const chartData = data.map((p) => {
+    const [, mo, da] = p.date.split('-');
+    return { name: `${da}/${mo}`, 'Giá trị tồn': p.stockValue, 'Vốn đọng': p.deadStockValue, 'SKU sắp hết': p.lowStockCount };
+  });
+
+  return (
+    <div className="glass-panel p-5">
+      <div className="flex justify-between items-center mb-1">
+        <h3 className="text-sm font-bold text-navy-800">Xu hướng tồn kho theo thời gian</h3>
+        <span className="text-[12px] text-navy-600">{data.length} ngày có dữ liệu</span>
+      </div>
+      <p className="text-[12px] text-navy-600 mb-3">Giá trị tồn &amp; vốn đọng (cột) · số mã sắp hết (đường) — mỗi lần quét 1 điểm</p>
+
+      {data.length < 2 ? (
+        <div className="h-40 flex flex-col items-center justify-center text-center text-navy-500">
+          <BarChart3 strokeWidth={1.25} className="w-8 h-8 text-navy-200 mb-2" />
+          <p className="text-sm">Cần ít nhất 2 ngày quét để vẽ xu hướng.</p>
+          <p className="text-[12px] mt-1">Hệ thống tự lưu 1 điểm mỗi lần quét — vài ngày nữa biểu đồ sẽ hiện.</p>
+        </div>
+      ) : (
+        <div className="h-64 w-full">
+          <ResponsiveContainer width="100%" height="100%">
+            <ComposedChart data={chartData} margin={{ top: 5, right: 8, left: 0, bottom: 0 }}>
+              <CartesianGrid strokeDasharray="3 3" stroke="#EDE6D8" vertical={false} />
+              <XAxis dataKey="name" stroke="#46597b" fontSize={11} tickLine={false} axisLine={false} />
+              <YAxis yAxisId="left" stroke="#9fb0c7" fontSize={11} tickLine={false} axisLine={false} tickFormatter={fmtAxis} width={40} />
+              <YAxis yAxisId="right" orientation="right" stroke="#d97706" fontSize={11} tickLine={false} axisLine={false} width={30} />
+              <Tooltip
+                contentStyle={{ backgroundColor: '#fff', borderColor: '#E7E0D3', borderRadius: 8, fontSize: 12, boxShadow: '0 4px 14px rgba(27,42,65,0.10)' }}
+                formatter={(v: number, name: string) => name === 'SKU sắp hết' ? [`${v} mã`, name] : [`${fmtAxis(v)}đ`, name]} />
+              <Legend wrapperStyle={{ fontSize: 12 }} />
+              <Bar yAxisId="left" dataKey="Giá trị tồn" fill="#1B2A41" radius={[3, 3, 0, 0]} />
+              <Bar yAxisId="left" dataKey="Vốn đọng" fill="#e11d48" radius={[3, 3, 0, 0]} />
+              <Line yAxisId="right" type="monotone" dataKey="SKU sắp hết" stroke="#d97706" strokeWidth={2} dot={{ r: 3 }} />
+            </ComposedChart>
+          </ResponsiveContainer>
+        </div>
+      )}
     </div>
   );
 }

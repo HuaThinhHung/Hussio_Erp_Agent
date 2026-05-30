@@ -18,6 +18,39 @@ import { RevenueData, RevenueChannelBreakdown } from '../services/storageService
 
 const SHEET_ID = process.env.GOOGLE_SHEET_ID || '18HrC7Vc6t2TNyCHHoMph1JBxBy-xBg8I-_woB9Vzy18';
 
+// ─── Tự chọn tab doanh thu theo tháng hiện tại ────────────
+// Mỗi tháng 1 tab. Khi sang tháng mới, dashboard tự đọc đúng tab (không cần sửa code).
+const DEFAULT_MONTH_GIDS: Record<string, string> = {
+  '4': '18184637',     // T4-2026
+  '5': '422540415',    // T5-2026
+  '6': '2088378523',   // GMV T6-2026
+};
+
+/** Tháng hiện tại theo giờ VN (1..12) */
+function vnMonthNow(): number {
+  return parseInt(new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).split('-')[1], 10);
+}
+
+/** Map tháng→gid (gộp default + override JSON từ env GOOGLE_SHEET_MONTH_GIDS) */
+function monthGidMap(): Record<string, string> {
+  try {
+    if (process.env.GOOGLE_SHEET_MONTH_GIDS) {
+      return { ...DEFAULT_MONTH_GIDS, ...JSON.parse(process.env.GOOGLE_SHEET_MONTH_GIDS) };
+    }
+  } catch { /* JSON env lỗi → dùng default */ }
+  return DEFAULT_MONTH_GIDS;
+}
+
+/** gid tab doanh thu của tháng VN hiện tại (fallback env REVENUE_GID rồi T5) */
+export function currentRevenueGid(): string {
+  return monthGidMap()[String(vnMonthNow())] || process.env.GOOGLE_SHEET_REVENUE_GID || '422540415';
+}
+
+/** Nhãn tháng hiện tại, vd "T6-2026" */
+export function currentMonthLabel(): string {
+  return `T${vnMonthNow()}-2026`;
+}
+
 // ─── CSV fetch & parse ────────────────────────────────────
 
 /** Lấy 1 tab dạng CSV. Có thể chỉ định theo gid HOẶC theo tên tab. */
@@ -135,8 +168,10 @@ function extractTargetActual(grid: string[][]): { targetGMV: number; actualGMV: 
  * Đọc doanh thu 1 tab tháng (vd "T5- 2026").
  * Trích các chỉ số tổng quan; nếu layout đổi vẫn trả phần đọc được + note.
  */
-export async function fetchRevenue(opts: { gid?: string; sheetName?: string; month?: string }): Promise<RevenueData> {
-  const grid = await fetchSheetCsv({ gid: opts.gid, sheetName: opts.sheetName });
+export async function fetchRevenue(opts: { gid?: string; sheetName?: string; month?: string } = {}): Promise<RevenueData> {
+  // Không chỉ định gid/sheetName → tự dùng tab của tháng hiện tại
+  const gid = opts.gid || (opts.sheetName ? undefined : currentRevenueGid());
+  const grid = await fetchSheetCsv({ gid, sheetName: opts.sheetName });
 
   const { targetGMV, actualGMV } = extractTargetActual(grid);
   const pct = firstPercent(grid);
@@ -146,7 +181,7 @@ export async function fetchRevenue(opts: { gid?: string; sheetName?: string; mon
   const { byChannel, daily } = extractChannelsAndDaily(grid);
 
   return {
-    month:     opts.month || opts.sheetName || '',
+    month:     opts.month || opts.sheetName || currentMonthLabel(),
     targetGMV,
     actualGMV,
     pctTarget,

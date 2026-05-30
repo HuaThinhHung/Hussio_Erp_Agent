@@ -55,6 +55,18 @@ const limiter = rateLimit({
 });
 app.use('/api/', limiter);
 
+// ============ Khoá truy cập (opt-in) ============
+// Đặt APP_ACCESS_CODE trong .env để bật. Trống = không khoá (mặc định).
+// Yêu cầu header 'x-access-code' khớp; bỏ qua /status (chỉ là cờ cấu hình) & webhook (token riêng).
+const ACCESS_CODE = (process.env.APP_ACCESS_CODE || '').trim();
+app.use('/api', (req, res, next) => {
+  if (!ACCESS_CODE) return next();
+  if (req.path === '/status' || req.path === '/data/sheet-webhook') return next();
+  const code = (req.header('x-access-code') || (req.query.code as string) || '').trim();
+  if (code && code === ACCESS_CODE) return next();
+  return res.status(401).json({ success: false, error: 'Cần mã truy cập', needCode: true });
+});
+
 // ============ Routes ============
 app.get('/health', (_req, res) => {
   res.json({
@@ -83,6 +95,11 @@ app.get('/api/status', (_req, res) => {
       telegram: { ok: !isPlaceholder(tgToken) && !!tgChat,                   label: 'Telegram Bot' },
     },
   });
+});
+
+// Kiểm tra mã truy cập: nếu gate bật & code sai → middleware trên đã trả 401 trước khi tới đây
+app.get('/api/auth/check', (_req, res) => {
+  res.json({ success: true, gate: !!ACCESS_CODE });
 });
 
 app.use('/api/chat', chatRoutes);

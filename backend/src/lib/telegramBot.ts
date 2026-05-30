@@ -6,8 +6,6 @@ import { buildPurchaseAdvisory } from '../services/advisorService';
 import { ChatMessage, MessageRole } from '../types';
 import { logger } from './logger';
 
-const REVENUE_GID = process.env.GOOGLE_SHEET_REVENUE_GID || '422540415';
-
 /** 3.87 tỷ · 469 tr · 21.051.300đ */
 function fmtShort(n: number): string {
   if (!n) return '0đ';
@@ -61,7 +59,7 @@ async function buildDirectReport(): Promise<string> {
 
   // ── Doanh thu đa kênh (Google Sheet realtime) ──
   try {
-    const rev  = await fetchRevenue({ gid: REVENUE_GID });
+    const rev  = await fetchRevenue();
     const icon = rev.pctTarget >= 90 ? '🟢' : rev.pctTarget >= 70 ? '🟠' : '🔴';
     lines.push(`💰 *Doanh thu tháng:* ${fmtShort(rev.actualGMV)} / ${fmtShort(rev.targetGMV)}`);
     lines.push(`${icon} Đạt *${rev.pctTarget}%* mục tiêu`);
@@ -77,7 +75,7 @@ async function buildDirectReport(): Promise<string> {
 
   // ── Lời/Lỗ theo kênh (tạm tính từ % chi phí) ──
   try {
-    const pl   = await computeProfitLoss({ revenueGid: REVENUE_GID, monthNum });
+    const pl   = await computeProfitLoss({ monthNum });
     const icon = pl.totals.profit >= 0 ? '🟢' : '🔴';
     lines.push(`${icon} *Lợi nhuận tạm tính:* ${fmtShort(pl.totals.profit)} (biên *${pl.totals.marginPct}%*)`);
     pl.channels.forEach((c) => lines.push(`   • ${c.channel}: ${fmtShort(c.profit)} (${c.marginPct}%)`));
@@ -153,7 +151,7 @@ async function buildChannelReport(channel: ChannelKey): Promise<string> {
   const lines: string[] = [`📈 *KÊNH ${label.toUpperCase()}* — ${today}`, ``];
 
   try {
-    const rev   = await fetchRevenue({ gid: REVENUE_GID });
+    const rev   = await fetchRevenue();
     const total = rev.byChannel.facebook + rev.byChannel.shopee + rev.byChannel.tiktok + rev.byChannel.web;
     const val   = rev.byChannel[channel] ?? 0;
     const share = total > 0 ? Math.round((val / total) * 1000) / 10 : 0;
@@ -161,7 +159,7 @@ async function buildChannelReport(channel: ChannelKey): Promise<string> {
     lines.push(`📊 Chiếm *${share}%* tổng doanh thu tháng`);
 
     // Lời/lỗ (chỉ FB/Shopee/TikTok có tỷ lệ chi phí trong sheet)
-    const pl = await computeProfitLoss({ revenueGid: REVENUE_GID, monthNum });
+    const pl = await computeProfitLoss({ monthNum });
     const c  = pl.channels.find((x) => x.channel.toLowerCase() === label.toLowerCase());
     if (c) {
       const icon = c.profit >= 0 ? '🟢' : '🔴';

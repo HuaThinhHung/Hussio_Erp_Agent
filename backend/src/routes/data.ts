@@ -70,7 +70,6 @@ function buildInventoryAnalysis(inv: InventoryData) {
   };
 }
 
-const REVENUE_GID   = process.env.GOOGLE_SHEET_REVENUE_GID || '422540415';
 const REVENUE_MONTH = process.env.GOOGLE_SHEET_REVENUE_MONTH || '';
 
 /** GET /api/data/latest — snapshot mới nhất (doanh thu + tồn kho + AI) */
@@ -93,6 +92,27 @@ router.get('/inventory-analysis', async (_req: Request, res: Response) => {
     return res.json({ success: true, data: { scrapedAt: snap.scrapedAt, ...buildInventoryAnalysis(snap.inventory) } });
   } catch (error) {
     return res.status(500).json({ success: false, error: (error as Error).message });
+  }
+});
+
+/** GET /api/data/inventory-trend?days=60 — xu hướng giá trị tồn / vốn đọng / sắp hết theo ngày */
+router.get('/inventory-trend', async (req: Request, res: Response) => {
+  try {
+    const days  = parseInt(req.query.days as string) || 60;
+    const snaps = await getRecentSnapshots(days);
+    const data  = snaps
+      .filter((s) => s.inventory)
+      .map((s) => ({
+        date:           s.date,
+        stockValue:     s.inventory!.totalStockValue,
+        deadStockValue: s.inventory!.deadStockValue,
+        totalSkus:      s.inventory!.totalSkus,
+        lowStockCount:  s.inventory!.lowStockCount,
+        slowCount:      s.inventory!.slowCount,
+      }));
+    res.json({ success: true, data });
+  } catch (error) {
+    res.status(500).json({ success: false, error: (error as Error).message });
   }
 });
 
@@ -141,8 +161,8 @@ router.get('/purchase-advisory', async (_req: Request, res: Response) => {
 /** GET /api/data/revenue — đọc doanh thu LIVE từ Google Sheet (read-only) */
 router.get('/revenue', async (req: Request, res: Response) => {
   try {
-    const gid = (req.query.gid as string) || REVENUE_GID;
-    const revenue = await fetchRevenue({ gid, month: REVENUE_MONTH });
+    const gid = (req.query.gid as string) || undefined; // không có → tự dùng tab tháng hiện tại
+    const revenue = await fetchRevenue({ gid, month: REVENUE_MONTH || undefined });
     res.json({ success: true, data: revenue });
   } catch (error) {
     res.status(500).json({ success: false, error: (error as Error).message });
@@ -164,7 +184,7 @@ router.get('/pl', async (req: Request, res: Response) => {
   try {
     const vnMonth = parseInt(new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).split('-')[1], 10);
     const monthNum = parseInt(req.query.month as string) || vnMonth;
-    const pl = await computeProfitLoss({ monthNum, revenueGid: REVENUE_GID });
+    const pl = await computeProfitLoss({ monthNum }); // revenue tự lấy tab tháng hiện tại
     res.json({ success: true, data: pl });
   } catch (error) {
     res.status(500).json({ success: false, error: (error as Error).message });

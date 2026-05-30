@@ -8,48 +8,62 @@
  * ============================================================
  */
 import Anthropic from '@anthropic-ai/sdk';
-import { fetchRevenue, computeProfitLoss } from '../lib/sheetClient';
-import { getLatestSnapshot, patchTodaySnapshot, AiAnalysis } from './storageService';
+import { fetchRevenue, computeProfitLoss, fetchMonthlyTrend } from '../lib/sheetClient';
+import { getLatestInventorySnapshot, patchTodaySnapshot, AiAnalysis } from './storageService';
+import { buildPurchaseAdvisory } from './advisorService';
 import { logger } from '../lib/logger';
 
-const anthropic   = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
-const REVENUE_GID = process.env.GOOGLE_SHEET_REVENUE_GID || '422540415';
+const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
-const fmt = (n: number) => (n || 0).toLocaleString('vi-VN') + 'đ';
+const fmt   = (n: number) => (n || 0).toLocaleString('vi-VN') + 'đ';
+const short = (n: number) => (!n ? '0đ' : n >= 1e9 ? (n / 1e9).toFixed(2).replace(/\.?0+$/, '') + ' tỷ' : n >= 1e6 ? Math.round(n / 1e6).toLocaleString('vi-VN') + ' tr' : Math.round(n).toLocaleString('vi-VN') + 'đ');
 
 export async function runAiAnalysis(): Promise<AiAnalysis> {
   const monthNum = parseInt(new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).split('-')[1], 10);
 
-  const [rev, pl, snap] = await Promise.all([
-    fetchRevenue({ gid: REVENUE_GID }),
-    computeProfitLoss({ revenueGid: REVENUE_GID, monthNum }),
-    getLatestSnapshot(),
+  // Revenue/PL tự lấy tab tháng hiện tại; thêm gợi ý nhập, phân loại tồn kho & xu hướng YoY
+  const [rev, pl, snap, advisory, trend] = await Promise.all([
+    fetchRevenue(),
+    computeProfitLoss({ monthNum }),
+    getLatestInventorySnapshot(),
+    buildPurchaseAdvisory(),
+    fetchMonthlyTrend(),
   ]);
 
-  const context = [
-    `DOANH THU THÁNG — mục tiêu ${fmt(rev.targetGMV)}, đã đạt ${fmt(rev.actualGMV)} (${rev.pctTarget}%):`,
-    `- Facebook: ${fmt(rev.byChannel.facebook)}`,
-    `- Shopee: ${fmt(rev.byChannel.shopee)}`,
-    `- TikTok: ${fmt(rev.byChannel.tiktok)}`,
-    `- Website: ${fmt(rev.byChannel.web)}`,
-    `- Doanh thu sơ mi (sản phẩm chủ lực): ${fmt(rev.byChannel.somi || 0)}`,
-    ``,
-    `LỜI/LỖ THEO KÊNH (tạm tính, chi phí = % kế hoạch × doanh thu):`,
-    ...pl.channels.map((c) => `- ${c.channel}: doanh thu ${fmt(c.revenue)}, tổng chi phí ${fmt(c.totalCost)}, lợi nhuận ${fmt(c.profit)} (biên ${c.marginPct}%)`),
-    `- TỔNG: lợi nhuận ${fmt(pl.totals.profit)} (biên ${pl.totals.marginPct}%)`,
-    ``,
-    `TỒN KHO: ${snap?.inventory ? `${snap.inventory.totalSkus} SKU, ${snap.inventory.lowStockCount} SKU sắp hết` : 'chưa có dữ liệu scraper'}`,
-  ].join('\n');
+  const inv = snap?.inventory;
+  const slowMonths = trend
+    .filter((t) => t.growthYoY !== null && (t.growthYoY as number) < 0)
+    .map((t) => `T${t.month} (${t.growthYoY}% so 2025)`);
 
-  const system = `Bạn là chuyên gia phân tích vận hành & kinh doanh cho HUSSIO — thương hiệu thời trang nam công sở Việt Nam (sản phẩm chủ lực: áo sơ mi).
-Dựa trên số liệu được cung cấp, trả về DUY NHẤT một object JSON hợp lệ (không kèm markdown, không giải thích ngoài JSON) theo cấu trúc:
+  const context = [
+    `DOANH THU THÁNG ${rev.month} — mục tiêu ${fmt(rev.targetGMV)}, đã đạt ${fmt(rev.actualGMV)} (${rev.pctTarget}%):`,
+    `- Facebook ${fmt(rev.byChannel.facebook)} · Shopee ${fmt(rev.byChannel.shopee)} · TikTok ${fmt(rev.byChannel.tiktok)} · Website ${fmt(rev.byChannel.web)}`,
+    ``,
+    `LỜI/LỖ THEO KÊNH (tạm tính):`,
+    ...pl.channels.map((c) => `- ${c.channel}: DT ${short(c.revenue)}, LN ${short(c.profit)} (biên ${c.marginPct}%)`),
+    `- TỔNG: lợi nhuận ${short(pl.totals.profit)} (biên ${pl.totals.marginPct}%)`,
+    ``,
+    `XU HƯỚNG SO CÙNG KỲ 2025: ${slowMonths.length ? 'tháng tăng trưởng ÂM: ' + slowMonths.join(', ') : 'các tháng đều tăng so 2025'}`,
+    ``,
+    inv
+      ? `TỒN KHO: ${inv.totalSkus} mã · giá trị ${short(inv.totalStockValue)} · vốn đọng ${short(inv.deadStockValue)} (${Math.round((inv.deadStockValue / (inv.totalStockValue || 1)) * 100)}%) · ${inv.hotCount} bán chạy · ${inv.slowCount} bán chậm · ${inv.lowStockCount} sắp hết`
+      : `TỒN KHO: chưa có dữ liệu scraper`,
+    advisory ? `` : '',
+    advisory ? `CẦN NHẬP (gợi ý công thức, ${advisory.kpi.buyCount} mã ~${short(advisory.kpi.buyValue)}):` : '',
+    ...(advisory ? advisory.buyList.slice(0, 8).map((i) => `- ${i.productCode} (${i.productName}): nhập ${i.suggestedQty}, bán ${i.avgDailySales.toFixed(1)}/ngày, còn ${Math.round(i.daysLeft)}n`) : []),
+    advisory && advisory.liquidateList.length ? `NÊN XẢ (vốn đọng, ${advisory.kpi.liquidateCount} mã ~${short(advisory.kpi.liquidateValue)}):` : '',
+    ...(advisory ? advisory.liquidateList.slice(0, 8).map((i) => `- ${i.productCode} (${i.productName}): tồn ${i.availableQty}, đọng ${short(i.stockValue)}, ${i.ageDays}n không bán`) : []),
+  ].filter((l) => l !== '').join('\n');
+
+  const system = `Bạn là Giám đốc Vận hành (COO) ảo của HUSSIO — thương hiệu thời trang nam công sở Việt Nam (chủ lực: áo sơ mi).
+Phân tích số liệu thật được cung cấp và trả về DUY NHẤT một object JSON hợp lệ (không markdown, không chữ ngoài JSON):
 {
-  "summary": "2-3 câu tổng quan tình hình doanh thu & lợi nhuận tháng",
-  "restockSuggest": ["gợi ý nhập hàng / sản phẩm nên đẩy mạnh, cụ thể", "..."],
-  "slowMovers": ["kênh hoặc nhóm sản phẩm hiệu quả thấp / cần thận trọng", "..."],
-  "channelInsight": "nhận định kênh & chiến dịch nào hiệu quả nhất, nên ưu tiên ngân sách vào đâu"
+  "summary": "3-4 câu: tình hình doanh thu/lợi nhuận tháng, vấn đề nổi cộm (vốn đọng, tháng tăng chậm), điều cần chú ý nhất",
+  "restockSuggest": ["mã/nhóm hàng nên nhập thêm kèm lý do ngắn (ưu tiên theo danh sách CẦN NHẬP)", "..."],
+  "slowMovers": ["mã/nhóm hàng nên xả/giảm giá để giải phóng vốn đọng (theo danh sách NÊN XẢ)", "..."],
+  "channelInsight": "kênh hiệu quả nhất nên dồn ngân sách + 2-3 ý tưởng tăng doanh thu tháng tới"
 }
-Tiếng Việt, ngắn gọn, thực tế, bám sát số liệu. Không bịa SKU nếu không có dữ liệu tồn kho.`;
+Tiếng Việt, ngắn gọn, quyết đoán, bám sát con số. Dùng đúng mã SKU trong dữ liệu, KHÔNG bịa mã.`;
 
   const resp = await anthropic.messages.create({
     model: process.env.CLAUDE_MODEL || 'claude-sonnet-4-6',

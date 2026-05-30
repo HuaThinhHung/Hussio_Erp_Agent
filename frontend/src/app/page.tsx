@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react';
 import Sidebar from '@/components/ui/Sidebar';
+import AccessGate from '@/components/ui/AccessGate';
 import ChatInput from '@/components/chat/ChatInput';
 import ChatMessage from '@/components/chat/ChatMessage';
 import DashboardTab from '@/components/dashboard/DashboardTab';
@@ -77,6 +78,7 @@ export default function HomePage() {
   };
 
   return (
+    <AccessGate>
     <div className="flex h-screen bg-cream text-charcoal overflow-hidden font-sans">
       {/* Sidebar navigation */}
       <Sidebar
@@ -235,5 +237,6 @@ export default function HomePage() {
         </main>
       </div>
     </div>
+    </AccessGate>
   );
 }

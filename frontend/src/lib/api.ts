@@ -16,6 +16,23 @@ function resolveBackendUrl(): string {
 const BACKEND_URL = resolveBackendUrl();
 const BASE = `${BACKEND_URL}/api`;
 
+// ─── Mã truy cập (khi bật APP_ACCESS_CODE ở backend) ──────
+const ACCESS_KEY = 'hussio_access_code';
+export function getAccessCode(): string {
+  if (typeof window === 'undefined') return '';
+  return window.localStorage.getItem(ACCESS_KEY) || '';
+}
+export function setAccessCode(code: string): void {
+  if (typeof window !== 'undefined') window.localStorage.setItem(ACCESS_KEY, code.trim());
+}
+function authHeaders(): Record<string, string> {
+  const c = getAccessCode();
+  return c ? { 'x-access-code': c } : {};
+}
+/** Kiểm tra mã truy cập / gate. Ném lỗi nếu 401 (cần mã). */
+export const checkAccess = () =>
+  apiFetch<{ success: boolean; gate: boolean }>('/auth/check');
+
 // ─── Fetch wrapper (no axios — avoids Node.js bundle issues in Next.js) ────
 
 type Params = Record<string, string | number | boolean | null | undefined>;
@@ -30,8 +47,8 @@ function buildQS(params: Params): string {
 
 async function apiFetch<T = unknown>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${BASE}${path}`, {
-    headers: { 'Content-Type': 'application/json' },
     ...init,
+    headers: { 'Content-Type': 'application/json', ...authHeaders(), ...((init?.headers as Record<string, string>) || {}) },
   });
   if (!res.ok) {
     const body = await res.json().catch(() => ({})) as { error?: string };
@@ -68,7 +85,7 @@ export function createStreamingChat(
 
   fetch(`${BACKEND_URL}/api/chat/stream`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...authHeaders() },
     body: JSON.stringify({ message, conversationId }),
     signal: controller.signal,
   })
@@ -359,6 +376,14 @@ export interface InventoryFull {
 
 export const getInventoryFull = () =>
   apiFetch<{ success: boolean; data: InventoryFull | null; message?: string }>('/data/inventory-full').catch(() => null);
+
+export interface InventoryTrendPoint {
+  date: string; stockValue: number; deadStockValue: number;
+  totalSkus: number; lowStockCount: number; slowCount: number;
+}
+
+export const getInventoryTrend = (days = 60) =>
+  apiFetch<{ success: boolean; data: InventoryTrendPoint[] }>(`/data/inventory-trend?days=${days}`).catch(() => null);
 
 export const scrapeInventoryNow = () =>
   post<{ success: boolean; data?: unknown; error?: string }>('/data/scrape');
