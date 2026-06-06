@@ -1,0 +1,187 @@
+'use client';
+
+import { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
+import { Bell, CheckCircle2, AlertTriangle, XCircle, Clock } from 'lucide-react';
+import { getInventoryAnalysis, getScrapeLog, ScrapeLogEntry } from '@/lib/api';
+import { cn } from '@/lib/utils';
+
+interface Notification {
+  id: string;
+  type: 'warning' | 'error' | 'info' | 'success';
+  title: string;
+  body: string;
+  time: string;
+}
+
+export default function NotificationCenter() {
+  const [open, setOpen]         = useState(false);
+  const [notifs, setNotifs]     = useState<Notification[]>([]);
+  const [unread, setUnread]     = useState(0);
+  const [mounted, setMounted]   = useState(false);
+  const btnRef                  = useRef<HTMLButtonElement>(null);
+  const panelRef                = useRef<HTMLDivElement>(null);
+
+  useEffect(() => { setMounted(true); }, []);
+
+  const build = async () => {
+    const items: Notification[] = [];
+    const now = new Date().toLocaleTimeString('vi-VN');
+
+    const invRes = await getInventoryAnalysis();
+    if (invRes?.success && invRes.data) {
+      const d = invRes.data;
+      if (d.lowStockCount > 0) {
+        items.push({
+          id: 'low-stock',
+          type: d.lowStockCount >= 10 ? 'error' : 'warning',
+          title: `${d.lowStockCount} SKU sắp hết hàng`,
+          body: `Tổng ${d.totalSkus} SKU · ${d.slowCount} bán chậm · ${d.hotCount} bán chạy`,
+          time: now,
+        });
+      }
+      if (d.slowCount > 0) {
+        const pct = d.deadStockPct ?? 0;
+        if (pct > 20) {
+          items.push({
+            id: 'dead-stock',
+            type: 'warning',
+            title: `Vốn đọng ${pct}% tồn kho`,
+            body: `${d.slowCount} mã bán chậm — nên xem xét giảm giá / xả hàng`,
+            time: now,
+          });
+        }
+      }
+      if (d.lowStockCount === 0 && d.slowCount === 0) {
+        items.push({
+          id: 'stock-ok',
+          type: 'success',
+          title: 'Tồn kho ổn định',
+          body: `${d.totalSkus} SKU — không có cảnh báo khẩn cấp`,
+          time: now,
+        });
+      }
+    }
+
+    const logRes = await getScrapeLog();
+    if (logRes?.success && logRes.data?.length > 0) {
+      const last = logRes.data[0];
+      const lastTime = new Date(last.ts).toLocaleString('vi-VN');
+      if (!last.success) {
+        items.push({
+          id: 'scrape-fail',
+          type: 'error',
+          title: 'Quét Q-ERP thất bại',
+          body: last.errors[0] ?? 'Lỗi không xác định',
+          time: lastTime,
+        });
+      } else {
+        items.push({
+          id: 'scrape-ok',
+          type: 'info',
+          title: `Quét thành công — ${last.skuCount.toLocaleString('vi-VN')} SKU`,
+          body: `Lần cuối: ${lastTime}${last.durationMs ? ` · ${Math.round(last.durationMs / 1000)}s` : ''}`,
+          time: lastTime,
+        });
+      }
+    } else {
+      items.push({
+        id: 'scrape-none',
+        type: 'info',
+        title: 'Chưa có lịch sử quét',
+        body: 'Bấm "Quét ngay" trên Dashboard để lấy dữ liệu tồn kho',
+        time: now,
+      });
+    }
+
+    setNotifs(items);
+    setUnread(items.filter((n) => n.type === 'error' || n.type === 'warning').length);
+  };
+
+  useEffect(() => {
+    build();
+    const iv = setInterval(build, 5 * 60 * 1000);
+    return () => clearInterval(iv);
+  }, []);
+
+  // Đóng khi click ngoài cả button lẫn panel (portal)
+  useEffect(() => {
+    if (!open) return;
+    const handler = (e: MouseEvent) => {
+      if (
+        btnRef.current?.contains(e.target as Node) ||
+        panelRef.current?.contains(e.target as Node)
+      ) return;
+      setOpen(false);
+    };
+    document.addEventListener('mousedown', handler);
+    return () => document.removeEventListener('mousedown', handler);
+  }, [open]);
+
+  const iconFor = (type: Notification['type']) => {
+    if (type === 'success') return <CheckCircle2 strokeWidth={1.75} className="w-4 h-4 text-green-500 shrink-0 mt-0.5" />;
+    if (type === 'error')   return <XCircle      strokeWidth={1.75} className="w-4 h-4 text-red-500 shrink-0 mt-0.5" />;
+    if (type === 'warning') return <AlertTriangle strokeWidth={1.75} className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />;
+    return <Clock strokeWidth={1.75} className="w-4 h-4 text-navy-400 shrink-0 mt-0.5" />;
+  };
+
+  // Panel được render vào document.body qua portal — thoát hoàn toàn khỏi stacking context
+  const panel = (
+    <div
+      ref={panelRef}
+      className="fixed right-4 top-16 w-80 bg-white border border-line rounded-xl shadow-xl z-[9999] overflow-hidden"
+    >
+      <div className="px-4 py-3 border-b border-line flex items-center justify-between">
+        <h3 className="text-[13px] font-bold text-navy-800">Thông báo hệ thống</h3>
+        <span className="text-[11px] text-navy-400">Tự cập nhật mỗi 5 phút</span>
+      </div>
+      <div className="max-h-80 overflow-y-auto divide-y divide-line">
+        {notifs.length === 0 ? (
+          <div className="px-4 py-6 text-center text-sm text-navy-500">Đang tải...</div>
+        ) : (
+          notifs.map((n) => (
+            <div key={n.id} className={cn(
+              'px-4 py-3 flex gap-3',
+              n.type === 'error'   && 'bg-red-50',
+              n.type === 'warning' && 'bg-amber-50',
+              n.type === 'success' && 'bg-green-50',
+            )}>
+              {iconFor(n.type)}
+              <div className="min-w-0">
+                <p className="text-[13px] font-semibold text-navy-800 leading-tight">{n.title}</p>
+                <p className="text-[12px] text-navy-500 mt-0.5 leading-snug">{n.body}</p>
+                <p className="text-[11px] text-navy-400 mt-1">{n.time}</p>
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+      <div className="px-4 py-2 border-t border-line">
+        <button onClick={build} className="text-[12px] text-navy-500 hover:text-navy-800 transition-colors">
+          Làm mới ngay
+        </button>
+      </div>
+    </div>
+  );
+
+  return (
+    <>
+      <button
+        ref={btnRef}
+        onClick={() => { setOpen(!open); if (!open) setUnread(0); }}
+        className="relative w-8 h-8 flex items-center justify-center rounded-md hover:bg-navy-50 border border-transparent hover:border-line transition-colors"
+        title="Thông báo"
+      >
+        <Bell strokeWidth={1.75} className="w-4 h-4 text-navy-600" />
+        {unread > 0 && (
+          <span className="absolute -top-1 -right-1 w-4 h-4 bg-red-500 text-white text-[10px] font-bold rounded-full flex items-center justify-center leading-none">
+            {unread > 9 ? '9+' : unread}
+          </span>
+        )}
+      </button>
+
+      {/* Portal: render vào document.body, thoát khỏi mọi stacking context */}
+      {open && mounted && createPortal(panel, document.body)}
+    </>
+  );
+}

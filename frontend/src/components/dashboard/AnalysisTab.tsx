@@ -59,7 +59,13 @@ export default function AnalysisTab({ onAskAI }: AnalysisTabProps) {
     if (!quiet) setLoading(false);
   };
 
-  useEffect(() => { fetchData(); }, []);
+  useEffect(() => {
+    fetchData();
+    const iv = setInterval(() => fetchData(true), 5 * 60 * 1000);
+    const onFocus = () => fetchData(true);
+    window.addEventListener('focus', onFocus);
+    return () => { clearInterval(iv); window.removeEventListener('focus', onFocus); };
+  }, []);
 
   const flash = (m: string) => { setToast(m); setTimeout(() => setToast(''), 6000); };
 

@@ -8,17 +8,26 @@
  */
 import { Router, Request, Response } from 'express';
 import { fetchRevenue, computeProfitLoss, fetchMonthlyTrend } from '../lib/sheetClient';
+import {
+  listChannelTabs, fetchChannelTabRows, isChannel,
+  CHANNEL_LABELS, ChannelName,
+} from '../lib/channelSheetsClient';
+import {
+  buildWebDashboard, buildShopeeDashboard, buildTikTokDashboard, buildFacebookDashboard,
+} from '../services/channelDashboardService';
 import { collectAll, collectInventory, collectRevenue } from '../services/collectService';
 import { runAiAnalysis } from '../services/analysisService';
 import { scrapeInventory, hasQerpAuth } from '../lib/qerpScraper';
 import { startQerpLogin, getLoginState } from '../services/qerpLoginService';
 import { buildPurchaseAdvisory } from '../services/advisorService';
+import { buildStrategyReport } from '../services/strategyAdvisorService';
 import {
   getLatestSnapshot,
   getLatestInventorySnapshot,
   getSnapshot,
   getRecentSnapshots,
   listSnapshotDates,
+  getScrapeLog,
   InventoryData,
   InventoryItem,
 } from '../services/storageService';
@@ -71,6 +80,16 @@ function buildInventoryAnalysis(inv: InventoryData) {
 }
 
 const REVENUE_MONTH = process.env.GOOGLE_SHEET_REVENUE_MONTH || '';
+
+/** GET /api/data/scrape-log — lịch sử quét Q-ERP (20 lần gần nhất) */
+router.get('/scrape-log', async (_req: Request, res: Response) => {
+  try {
+    const log = await getScrapeLog(20);
+    res.json({ success: true, data: log });
+  } catch (error) {
+    res.status(500).json({ success: false, error: (error as Error).message });
+  }
+});
 
 /** GET /api/data/latest — snapshot mới nhất (doanh thu + tồn kho + AI) */
 router.get('/latest', async (_req: Request, res: Response) => {
@@ -293,6 +312,78 @@ router.post('/sheet-webhook', async (req: Request, res: Response) => {
   }
 });
 
+/** GET /api/data/channels — danh sách 4 kênh (id + nhãn hiển thị) */
+router.get('/channels', (_req: Request, res: Response) => {
+  res.json({
+    success: true,
+    data: (Object.keys(CHANNEL_LABELS) as ChannelName[]).map((id) => ({ id, label: CHANNEL_LABELS[id] })),
+  });
+});
+
+/** GET /api/data/channel/:name/tabs — liệt kê tab của 1 file kênh */
+router.get('/channel/:name/tabs', async (req: Request, res: Response) => {
+  const name = req.params.name.toLowerCase();
+  if (!isChannel(name)) return res.status(400).json({ success: false, error: 'Kênh không hợp lệ' });
+  try {
+    const tabs = await listChannelTabs(name);
+    return res.json({ success: true, data: { channel: name, label: CHANNEL_LABELS[name], tabs } });
+  } catch (error) {
+    return res.status(500).json({ success: false, error: (error as Error).message });
+  }
+});
+
+/** GET /api/data/channel/web/dashboard — KPI + daily chart + overview các tháng */
+router.get('/channel/web/dashboard', async (_req: Request, res: Response) => {
+  try {
+    const data = await buildWebDashboard();
+    return res.json({ success: true, data });
+  } catch (error) {
+    return res.status(500).json({ success: false, error: (error as Error).message });
+  }
+});
+
+/** GET /api/data/channel/shopee/dashboard — GMV/Đơn/AOV/CR theo tháng + daily chart */
+router.get('/channel/shopee/dashboard', async (_req: Request, res: Response) => {
+  try {
+    const data = await buildShopeeDashboard();
+    return res.json({ success: true, data });
+  } catch (error) {
+    return res.status(500).json({ success: false, error: (error as Error).message });
+  }
+});
+
+/** GET /api/data/channel/tiktok/dashboard — target 4 nguồn + actual GMV/NMV/giá vốn/lãi gộp */
+router.get('/channel/tiktok/dashboard', async (_req: Request, res: Response) => {
+  try {
+    const data = await buildTikTokDashboard();
+    return res.json({ success: true, data });
+  } catch (error) {
+    return res.status(500).json({ success: false, error: (error as Error).message });
+  }
+});
+
+/** GET /api/data/channel/facebook/dashboard — daily revenue + top SP theo tháng */
+router.get('/channel/facebook/dashboard', async (_req: Request, res: Response) => {
+  try {
+    const data = await buildFacebookDashboard();
+    return res.json({ success: true, data });
+  } catch (error) {
+    return res.status(500).json({ success: false, error: (error as Error).message });
+  }
+});
+
+/** GET /api/data/channel/:name/tabs/:gid — 1 tab cụ thể (CSV grid) */
+router.get('/channel/:name/tabs/:gid', async (req: Request, res: Response) => {
+  const name = req.params.name.toLowerCase();
+  if (!isChannel(name)) return res.status(400).json({ success: false, error: 'Kênh không hợp lệ' });
+  try {
+    const rows = await fetchChannelTabRows(name, req.params.gid);
+    return res.json({ success: true, data: { channel: name, gid: req.params.gid, rows } });
+  } catch (error) {
+    return res.status(500).json({ success: false, error: (error as Error).message });
+  }
+});
+
 /** POST /api/data/collect — thu thập ngay (đọc Sheet + scrape) → lưu snapshot */
 router.post('/collect', async (_req: Request, res: Response) => {
   try {
@@ -300,6 +391,53 @@ router.post('/collect', async (_req: Request, res: Response) => {
     res.json({ success: errors.length === 0, data: snapshot, errors });
   } catch (error) {
     res.status(500).json({ success: false, error: (error as Error).message });
+  }
+});
+
+/**
+ * POST /api/data/save-tunnel-token — nhận tunnel token từ browser (cross-origin no-cors)
+ * Lưu vào data/tunnel-token.txt để dùng khi cài cloudflared service.
+ */
+router.post('/save-tunnel-token', async (req: Request, res: Response) => {
+  try {
+    const fs = await import('fs/promises');
+    const path = await import('path');
+    let token = '';
+    if (typeof req.body === 'string') token = req.body.trim();
+    else if (Buffer.isBuffer(req.body)) token = req.body.toString('utf8').trim();
+    if (!token) return res.status(400).json({ success: false, error: 'No token in body' });
+    const outPath = path.resolve(__dirname, '../../data/tunnel-token.txt');
+    await fs.writeFile(outPath, token, 'utf8');
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    return res.json({ success: true, tokenLen: token.length });
+  } catch (error) {
+    return res.status(500).json({ success: false, error: (error as Error).message });
+  }
+});
+
+/** POST /api/data/strategy — Claude sinh báo cáo chiến lược toàn diện */
+router.post('/strategy', async (_req: Request, res: Response) => {
+  try {
+    const report = await buildStrategyReport();
+    // Lưu vào snapshot hôm nay
+    const { patchTodaySnapshot } = await import('../services/storageService');
+    await patchTodaySnapshot({ strategy: report }).catch(() => {});
+    return res.json({ success: true, data: report });
+  } catch (error) {
+    return res.status(500).json({ success: false, error: (error as Error).message });
+  }
+});
+
+/** GET /api/data/strategy — Lấy chiến lược đã lưu (nếu có) */
+router.get('/strategy', async (_req: Request, res: Response) => {
+  try {
+    const snap = await getLatestSnapshot();
+    if (!snap?.strategy) {
+      return res.json({ success: true, data: null, message: 'Chưa có báo cáo chiến lược. Bấm "Tạo chiến lược" để bắt đầu.' });
+    }
+    return res.json({ success: true, data: snap.strategy });
+  } catch (error) {
+    return res.status(500).json({ success: false, error: (error as Error).message });
   }
 });
 

@@ -45,7 +45,13 @@ export default function AdvisorTab({ onAskAI }: AdvisorTabProps) {
     if (!quiet) setLoading(false);
   };
 
-  useEffect(() => { fetchData(); }, []);
+  useEffect(() => {
+    fetchData();
+    const iv = setInterval(() => fetchData(true), 5 * 60 * 1000);
+    const onFocus = () => fetchData(true);
+    window.addEventListener('focus', onFocus);
+    return () => { clearInterval(iv); window.removeEventListener('focus', onFocus); };
+  }, []);
 
   const exportCsv = () => {
     if (!data) return;

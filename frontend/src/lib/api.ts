@@ -267,6 +267,13 @@ export const getInventoryTrend = (days = 60) =>
 export const scrapeInventoryNow = () =>
   post<{ success: boolean; data?: unknown; error?: string }>('/data/scrape');
 
+export interface ScrapeLogEntry {
+  ts: string; date: string; success: boolean; skuCount: number;
+  errors: string[]; durationMs?: number;
+}
+export const getScrapeLog = () =>
+  apiFetch<{ success: boolean; data: ScrapeLogEntry[] }>('/data/scrape-log').catch(() => null);
+
 // ════════════════════════════════════════════════════════
 // KẾT NỐI Q-ERP — đăng nhập / trạng thái (không cần terminal)
 // ════════════════════════════════════════════════════════
@@ -314,3 +321,176 @@ export interface PurchaseAdvisory {
 
 export const getPurchaseAdvisory = () =>
   apiFetch<{ success: boolean; data: PurchaseAdvisory | null; message?: string }>('/data/purchase-advisory').catch(() => null);
+
+// ════════════════════════════════════════════════════════
+// CHIẾN LƯỢC AI — Strategic Advisor Report
+// ════════════════════════════════════════════════════════
+
+export interface StrategyPurchaseItem {
+  productCode: string; productName: string; color?: string; size?: string;
+  daysLeft: number; currentQty: number; suggestedQty: number; reason: string;
+}
+export interface StrategyLiquidationItem {
+  productCode: string; productName: string; color?: string;
+  currentQty: number; stockValue: number; ageDays: number; method: string; reason: string;
+}
+export interface StrategyChannelItem {
+  status: 'good' | 'average' | 'weak';
+  revenue: number; pct: number; margin?: number;
+  actions: string[];
+}
+export interface StrategyRisk {
+  severity: 'high' | 'medium' | 'low';
+  title: string; description: string; mitigation: string;
+}
+export interface StrategyWeeklyAction {
+  priority: number; action: string; why: string; impact: string;
+}
+export interface StrategyReport {
+  generatedAt: string;
+  period: string;
+  urgency: 'critical' | 'attention' | 'stable';
+  overview: string;
+  highlights: string[];
+  purchasing: {
+    summary: string;
+    urgent: StrategyPurchaseItem[];
+    recommend: StrategyPurchaseItem[];
+  };
+  liquidation: {
+    summary: string;
+    items: StrategyLiquidationItem[];
+  };
+  channels: {
+    facebook: StrategyChannelItem;
+    shopee:   StrategyChannelItem;
+    tiktok:   StrategyChannelItem;
+    web:      StrategyChannelItem;
+  };
+  risks: StrategyRisk[];
+  weeklyActions: StrategyWeeklyAction[];
+}
+
+export const getStrategyReport = () =>
+  apiFetch<{ success: boolean; data: StrategyReport | null; message?: string }>('/data/strategy').catch(() => null);
+
+export const generateStrategyReport = () =>
+  post<{ success: boolean; data: StrategyReport }>('/data/strategy');
+
+// ════════════════════════════════════════════════════════
+// BÁO CÁO 4 KÊNH — Google Sheet con (Facebook · Shopee · TikTok · Web)
+// ════════════════════════════════════════════════════════
+
+export type ChannelName = 'facebook' | 'shopee' | 'tiktok' | 'web';
+
+export interface SheetTab { name: string; gid: string }
+
+export interface ChannelInfo { id: ChannelName; label: string }
+
+export const listChannels = () =>
+  apiFetch<{ success: boolean; data: ChannelInfo[] }>('/data/channels').catch(() => null);
+
+export const listChannelTabsApi = (channel: ChannelName) =>
+  apiFetch<{ success: boolean; data: { channel: ChannelName; label: string; tabs: SheetTab[] } }>(
+    `/data/channel/${channel}/tabs`,
+  ).catch(() => null);
+
+export const fetchChannelTabApi = (channel: ChannelName, gid: string) =>
+  apiFetch<{ success: boolean; data: { channel: ChannelName; gid: string; rows: string[][] } }>(
+    `/data/channel/${channel}/tabs/${gid}`,
+  ).catch(() => null);
+
+export interface WebDailyPoint {
+  day: number; date: string;
+  targetRev: number; actualRev: number; pctDay: number;
+  traffic: number; crPct: number; adsCost: number;
+}
+export interface WebMonthSummary {
+  month: number; monthLabel: string; gid: string;
+  targetRev: number; actualRev: number; pctTarget: number;
+  status: 'exceed' | 'met' | 'miss';
+  trafficAvg: number; crPctAvg: number;
+  daily: WebDailyPoint[];
+}
+export interface WebDashboardData {
+  channel: 'web'; generatedAt: string;
+  currentMonth: WebMonthSummary | null;
+  allMonths: WebMonthSummary[];
+  yearlyTarget: { year: number; total: number; fromMucTieuSheet: number };
+  warnings: string[];
+}
+
+export const getWebDashboard = () =>
+  apiFetch<{ success: boolean; data: WebDashboardData }>('/data/channel/web/dashboard').catch(() => null);
+
+export interface ShopeeDailyPoint {
+  day: number; date: string;
+  targetGMV: number; actualGMV: number; nmv: number;
+  orders: number; aov: number; crPct: number;
+  traffic: number; ctrPct: number; adsGMV: number; pctDay: number;
+}
+export interface ShopeeMonthSummary {
+  tabName: string; gid: string; monthLabel: string;
+  targetGMV: number; actualGMV: number; pctTarget: number;
+  status: 'exceed' | 'met' | 'miss';
+  totalOrders: number; totalAdsGMV: number;
+  avgAOV: number; avgCRPct: number; avgCTRPct: number; avgTraffic: number;
+  daysWithData: number;
+  daily: ShopeeDailyPoint[];
+}
+export interface ShopeeDashboardData {
+  channel: 'shopee'; generatedAt: string;
+  current: ShopeeMonthSummary | null;
+  allMonths: ShopeeMonthSummary[];
+  warnings: string[];
+}
+
+export const getShopeeDashboard = () =>
+  apiFetch<{ success: boolean; data: ShopeeDashboardData }>('/data/channel/shopee/dashboard').catch(() => null);
+
+export interface TikTokTargetDaily {
+  day: number; date: string;
+  affiliate: number; vsa: number; ttms: number; livestream: number; total: number;
+}
+export interface TikTokActualDaily {
+  day: number; date: string;
+  gmv: number; nmv: number; refund: number; cogs: number; profit: number;
+}
+export interface TikTokMonthSummary {
+  month: number; monthLabel: string;
+  trackingTab?: { name: string; gid: string };
+  pivotTab?:    { name: string; gid: string };
+  targetTotal?: number;
+  targetByChannel?: { affiliate: number; vsa: number; ttms: number; livestream: number };
+  targetDaily?: TikTokTargetDaily[];
+  actualGMV?: number; actualNMV?: number; actualRefund?: number; actualCOGS?: number; profit?: number;
+  actualDaily?: TikTokActualDaily[];
+  daysWithActual: number;
+  pctTarget?: number;
+  status?: 'exceed' | 'met' | 'miss';
+}
+export interface TikTokDashboardData {
+  channel: 'tiktok'; generatedAt: string;
+  current: TikTokMonthSummary | null;
+  allMonths: TikTokMonthSummary[];
+}
+
+export const getTikTokDashboard = () =>
+  apiFetch<{ success: boolean; data: TikTokDashboardData }>('/data/channel/tiktok/dashboard').catch(() => null);
+
+export interface FacebookDailyPoint { day: number; date: string; revenue: number }
+export interface FacebookProduct { sku: string; name: string; qty: number; revenue: number }
+export interface FacebookMonthSummary {
+  month: number; monthLabel: string;
+  totalRevenue: number; daysWithData: number; avgPerDay: number;
+  daily: FacebookDailyPoint[];
+  topProducts: FacebookProduct[];
+}
+export interface FacebookDashboardData {
+  channel: 'facebook'; generatedAt: string;
+  current: FacebookMonthSummary | null;
+  allMonths: FacebookMonthSummary[];
+}
+
+export const getFacebookDashboard = () =>
+  apiFetch<{ success: boolean; data: FacebookDashboardData }>('/data/channel/facebook/dashboard').catch(() => null);

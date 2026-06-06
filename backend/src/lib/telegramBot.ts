@@ -55,13 +55,22 @@ async function sendReply(chatId: number, text: string) {
 
 // ─── Direct Q-ERP report (không cần Claude API) ──────────────
 
-async function buildDirectReport(): Promise<string> {
+export type ReportSession = 'morning' | 'midday' | 'evening' | 'manual';
+
+const SESSION_HEADER: Record<ReportSession, string> = {
+  morning: '☀️ *BÁO CÁO ĐẦU NGÀY — HUSSIO*',
+  midday:  '🌤️ *CẬP NHẬT GIỮA NGÀY — HUSSIO*',
+  evening: '🌙 *TỔNG KẾT CUỐI NGÀY — HUSSIO*',
+  manual:  '📊 *BÁO CÁO HUSSIO*',
+};
+
+async function buildDirectReport(session: ReportSession = 'manual'): Promise<string> {
   const today    = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' });
   const time     = new Date().toLocaleTimeString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit' });
   const monthNum = parseInt(today.split('-')[1], 10);
 
   const lines: string[] = [
-    `📊 *BÁO CÁO HUSSIO — ${today}* (${time})`,
+    `${SESSION_HEADER[session]} — ${today} (${time})`,
     ``,
   ];
 
@@ -95,22 +104,38 @@ async function buildDirectReport(): Promise<string> {
   try {
     const snap = await getLatestInventorySnapshot();
     if (snap?.inventory) {
-      const inv  = snap.inventory;
-      const icon = inv.lowStockCount > 0 ? '⚠️' : '✅';
+      const inv     = snap.inventory;
+      const icon    = inv.lowStockCount > 0 ? '⚠️' : '✅';
       const deadPct = inv.totalStockValue > 0 ? Math.round((inv.deadStockValue / inv.totalStockValue) * 100) : 0;
-      lines.push(`📦 *Tồn kho:* ${inv.totalSkus} SKU · giá trị ${fmtShort(inv.totalStockValue)}`);
+      // Ngày quét (hiển thị để biết data có mới không)
+      const scrapedDate = snap.scrapedAt
+        ? new Date(snap.scrapedAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })
+        : 'N/A';
+      lines.push(`📦 *Tồn kho:* ${inv.totalSkus} SKU · ${fmtShort(inv.totalStockValue)} _(cập nhật ${scrapedDate})_`);
       lines.push(`   • 🔥 Bán chạy ${inv.hotCount} · 🆕 Mới ${inv.newCount} · 🧊 Chậm ${inv.slowCount}`);
-      lines.push(`   • 💸 Vốn đọng: ${fmtShort(inv.deadStockValue)} (${deadPct}% giá trị tồn)`);
-      lines.push(`   • ${icon} Sắp hết: ${inv.lowStockCount} SKU`);
+      lines.push(`   • 💸 Vốn đọng: ${fmtShort(inv.deadStockValue)} (${deadPct}%)`);
+      lines.push(`   • ${icon} Sắp hết: *${inv.lowStockCount} SKU*`);
+
+      // Cuối ngày (17h): liệt kê đầy đủ SKU nguy cấp, tối đa 8
+      // Giữa ngày / sáng: chỉ top 3
+      const maxLow = session === 'evening' ? 8 : 3;
       const low = (inv.items ?? [])
         .filter((i) => i.tag === 'low')
         .sort((a, b) => (a.daysLeft ?? 0) - (b.daysLeft ?? 0))
-        .slice(0, 3);
+        .slice(0, maxLow);
       if (low.length) {
-        lines.push(`   *Cần nhập gấp:* ${low.map((i) => `${i.productCode} (còn ${i.availableQty})`).join(', ')}`);
+        lines.push(`   🛒 *Cần nhập gấp:*`);
+        low.forEach((i) => {
+          const urgency = i.availableQty <= 0 ? '🔴' : (i.daysLeft ?? 0) <= 3 ? '🟠' : '🟡';
+          const days    = i.daysLeft && i.daysLeft < 999 ? ` ·còn ~${Math.round(i.daysLeft)}N` : '';
+          lines.push(`      ${urgency} \`${i.productCode}\` — còn *${i.availableQty}* cái${days}`);
+        });
+        if (inv.lowStockCount > maxLow) {
+          lines.push(`      _...và ${inv.lowStockCount - maxLow} SKU khác_`);
+        }
       }
     } else {
-      lines.push(`📦 *Tồn kho:* _Chưa kết nối scraper Q-ERP_`);
+      lines.push(`📦 *Tồn kho:* _Chưa có dữ liệu — quét Q-ERP trước_`);
     }
   } catch { /* ignore */ }
 
@@ -451,9 +476,9 @@ export function stopTelegramBot(): void {
 }
 
 /** Gửi báo cáo trực tiếp tới TẤT CẢ chat được cấp phép (scheduler / frontend trigger) */
-export async function sendDirectReport(): Promise<void> {
+export async function sendDirectReport(session: ReportSession = 'manual'): Promise<void> {
   if (!TOKEN || AUTH_CHAT_IDS.length === 0) return;
-  const report = await buildDirectReport();
+  const report = await buildDirectReport(session);
   for (const chatId of AUTH_CHAT_IDS) {
     await axios.post(`${TELEGRAM_API}/sendMessage`, {
       chat_id:     chatId,

@@ -12,6 +12,8 @@ import { scrapeInventory, hasQerpAuth } from '../lib/qerpScraper';
 import {
   patchTodaySnapshot,
   getLatestSnapshot,
+  appendScrapeLog,
+  todayVN,
   DaySnapshot,
   InventoryData,
 } from './storageService';
@@ -47,18 +49,38 @@ export async function collectAll(): Promise<{ snapshot: DaySnapshot; errors: str
   }
 
   // Tồn kho — scrape Q-ERP nếu đã đăng nhập (npm run qerp:login)
+  const scrapeStart = Date.now();
+  let scrapeSuccess = false;
+  let skuCount = 0;
+  const scrapeErrors: string[] = [];
+
   try {
     if (await hasQerpAuth()) {
       const inv = await scrapeInventory();
       await collectInventory(inv);
+      scrapeSuccess = true;
+      skuCount = inv.totalSkus;
     } else {
-      errors.push('Tồn kho: chưa đăng nhập Q-ERP (chạy: npm run qerp:login)');
+      const msg = 'Tồn kho: chưa đăng nhập Q-ERP (chạy: npm run qerp:login)';
+      errors.push(msg);
+      scrapeErrors.push(msg);
     }
   } catch (e) {
     const msg = `Tồn kho (scrape): ${(e as Error).message}`;
     errors.push(msg);
+    scrapeErrors.push(msg);
     logger.error(`[Collect] ${msg}`);
   }
+
+  // Ghi lịch sử scrape
+  await appendScrapeLog({
+    ts:         new Date().toISOString(),
+    date:       todayVN(),
+    success:    scrapeSuccess,
+    skuCount,
+    errors:     scrapeErrors,
+    durationMs: Date.now() - scrapeStart,
+  }).catch(() => {});
 
   const snapshot = (await getLatestSnapshot())!;
   return { snapshot, errors };

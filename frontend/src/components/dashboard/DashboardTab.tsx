@@ -10,8 +10,8 @@ import {
   CheckCircle2, XCircle, AlertCircle, RotateCw,
 } from 'lucide-react';
 import {
-  getSystemStatus, triggerTelegramReport, getRevenueLive, getDataLatest, collectDataNow, getProfitLoss, runAiAnalysisApi, getMonthlyTrend, getInventoryAnalysis,
-  ApiStatusData, RevenueData, DaySnapshot, ProfitLoss, MonthlyTrendPoint, InventoryAnalysis,
+  getSystemStatus, triggerTelegramReport, getRevenueLive, getDataLatest, collectDataNow, getProfitLoss, runAiAnalysisApi, getMonthlyTrend, getInventoryAnalysis, getScrapeLog,
+  ApiStatusData, RevenueData, DaySnapshot, ProfitLoss, MonthlyTrendPoint, InventoryAnalysis, ScrapeLogEntry,
 } from '@/lib/api';
 import { cn } from '@/lib/utils';
 
@@ -42,6 +42,7 @@ export default function DashboardTab({ onAskAI, onSwitchTab }: DashboardTabProps
   const [snapshot, setSnapshot] = useState<DaySnapshot | null>(null);
   const [inv, setInv]           = useState<InventoryAnalysis | null>(null);
   const [apiStatus, setApiStatus] = useState<ApiStatusData | null>(null);
+  const [scrapeLog, setScrapeLog] = useState<ScrapeLogEntry[]>([]);
   const [loading, setLoading]   = useState(true);
   const [collecting, setCollecting] = useState(false);
   const [sending, setSending]   = useState(false);
@@ -51,13 +52,17 @@ export default function DashboardTab({ onAskAI, onSwitchTab }: DashboardTabProps
 
   const fetchAll = async (quiet = false) => {
     if (!quiet) setLoading(true);
-    const [rev, plRes, trendRes, snap, st, invRes] = await Promise.allSettled([getRevenueLive(), getProfitLoss(), getMonthlyTrend(), getDataLatest(), getSystemStatus(), getInventoryAnalysis()]);
-    if (rev.status === 'fulfilled' && rev.value?.success)  setRevenue(rev.value.data);
+    const [rev, plRes, trendRes, snap, st, invRes, logRes] = await Promise.allSettled([
+      getRevenueLive(), getProfitLoss(), getMonthlyTrend(), getDataLatest(),
+      getSystemStatus(), getInventoryAnalysis(), getScrapeLog(),
+    ]);
+    if (rev.status === 'fulfilled' && rev.value?.success)   setRevenue(rev.value.data);
     if (plRes.status === 'fulfilled' && plRes.value?.success) setPl(plRes.value.data);
     if (trendRes.status === 'fulfilled' && trendRes.value?.success) setTrend(trendRes.value.data);
-    if (snap.status === 'fulfilled' && snap.value?.success) setSnapshot(snap.value.data);
-    if (st.status === 'fulfilled' && st.value?.success)     setApiStatus(st.value.data);
+    if (snap.status === 'fulfilled' && snap.value?.success)  setSnapshot(snap.value.data);
+    if (st.status === 'fulfilled' && st.value?.success)      setApiStatus(st.value.data);
     if (invRes.status === 'fulfilled' && invRes.value?.success) setInv(invRes.value.data);
+    if (logRes.status === 'fulfilled' && logRes.value?.success) setScrapeLog(logRes.value.data);
     setLastSync(new Date());
     if (!quiet) setLoading(false);
   };
@@ -269,6 +274,9 @@ export default function DashboardTab({ onAskAI, onSwitchTab }: DashboardTabProps
         </div>
       </div>
 
+      {/* ── So sánh tháng này vs tháng trước ─────────────── */}
+      {trend.length >= 2 && <MonthlyComparisonSection data={trend} />}
+
       {/* ── Xu hướng theo tháng (2026 vs 2025) ─────────────── */}
       {trend.length > 0 && <MonthlyTrendSection data={trend} />}
 
@@ -373,24 +381,141 @@ export default function DashboardTab({ onAskAI, onSwitchTab }: DashboardTabProps
           )}
         </div>
 
-        <div className="glass-panel p-5 flex flex-col">
-          <h3 className="font-semibold text-navy-800 text-sm font-bold mb-4">Trạng Thái Hệ Thống</h3>
-          <div className="flex-1 space-y-2.5">
-            {loading ? (
-              Array.from({ length: 3 }).map((_, i) => <div key={i} className="skeleton h-8 rounded-md" />)
-            ) : apiStatus ? (
-              Object.entries(apiStatus).map(([k, s]) => <StatusRow key={k} label={s.label} ok={s.ok} />)
-            ) : (
-              <div className="text-center py-4 text-xs text-navy-600">Không kết nối được backend.</div>
-            )}
-            {snapshot && (
-              <div className="pt-2 mt-1 border-t border-line text-[12px] text-navy-600 flex items-center gap-1.5">
-                <CheckCircle2 strokeWidth={1.75} className="w-3 h-3 text-green-600" />
-                Cập nhật: {new Date(snapshot.scrapedAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}
+        <div className="glass-panel p-5 flex flex-col gap-4">
+          <div>
+            <h3 className="font-semibold text-navy-800 text-sm font-bold mb-3">Trạng Thái Hệ Thống</h3>
+            <div className="space-y-2.5">
+              {loading ? (
+                Array.from({ length: 3 }).map((_, i) => <div key={i} className="skeleton h-8 rounded-md" />)
+              ) : apiStatus ? (
+                Object.entries(apiStatus).map(([k, s]) => <StatusRow key={k} label={s.label} ok={s.ok} />)
+              ) : (
+                <div className="text-center py-4 text-xs text-navy-600">Không kết nối được backend.</div>
+              )}
+              {snapshot && (
+                <div className="pt-2 mt-1 border-t border-line text-[12px] text-navy-600 flex items-center gap-1.5">
+                  <CheckCircle2 strokeWidth={1.75} className="w-3 h-3 text-green-600" />
+                  Cập nhật: {new Date(snapshot.scrapedAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Lịch sử quét Q-ERP */}
+          {scrapeLog.length > 0 && (
+            <div className="border-t border-line pt-4">
+              <h4 className="text-[12px] font-bold text-navy-700 mb-2">Lịch sử quét Q-ERP</h4>
+              <div className="space-y-1.5 max-h-40 overflow-y-auto">
+                {scrapeLog.slice(0, 6).map((entry, i) => (
+                  <div key={i} className={cn(
+                    'flex items-start gap-2 text-[11px] px-2 py-1.5 rounded-md',
+                    entry.success ? 'bg-green-50' : 'bg-red-50',
+                  )}>
+                    {entry.success
+                      ? <CheckCircle2 strokeWidth={1.75} className="w-3 h-3 text-green-500 shrink-0 mt-0.5" />
+                      : <XCircle      strokeWidth={1.75} className="w-3 h-3 text-red-500 shrink-0 mt-0.5" />
+                    }
+                    <div className="min-w-0">
+                      <p className={cn('font-semibold leading-tight', entry.success ? 'text-green-800' : 'text-red-800')}>
+                        {entry.success ? `${entry.skuCount.toLocaleString('vi-VN')} SKU` : 'Thất bại'}
+                        {entry.durationMs ? ` · ${Math.round(entry.durationMs / 1000)}s` : ''}
+                      </p>
+                      <p className="text-navy-400 mt-0.5 truncate">
+                        {new Date(entry.ts).toLocaleString('vi-VN')}
+                      </p>
+                      {!entry.success && entry.errors[0] && (
+                        <p className="text-red-600 truncate">{entry.errors[0]}</p>
+                      )}
+                    </div>
+                  </div>
+                ))}
               </div>
-            )}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** So sánh tháng này vs tháng trước từ dữ liệu xu hướng */
+function MonthlyComparisonSection({ data }: { data: MonthlyTrendPoint[] }) {
+  // Lấy 2 tháng gần nhất có actual2026 > 0
+  const withActual = [...data].filter((p) => p.actual2026 > 0).sort((a, b) => b.month - a.month);
+  if (withActual.length < 2) return null;
+  const curr = withActual[0];
+  const prev = withActual[1];
+  const diff = curr.actual2026 - prev.actual2026;
+  const diffPct = prev.actual2026 > 0 ? Math.round((diff / prev.actual2026) * 1000) / 10 : null;
+  const up = diff >= 0;
+
+  const barData = [
+    { name: 'T' + prev.month, value: prev.actual2026, target: prev.target2026 },
+    { name: 'T' + curr.month, value: curr.actual2026, target: curr.target2026 },
+  ];
+
+  return (
+    <div className="glass-panel p-5">
+      <div className="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-2 mb-4">
+        <div>
+          <h3 className="font-semibold text-navy-800 text-sm font-bold">
+            So sánh T{curr.month} vs T{prev.month}
+          </h3>
+          <p className="text-[13px] text-navy-600 mt-0.5">Doanh thu thực tế tháng này vs tháng trước</p>
+        </div>
+        {diffPct !== null && (
+          <div className="flex items-center gap-2 shrink-0">
+            <span className={cn(
+              'inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-sm font-bold',
+              up ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700',
+            )}>
+              {up ? '▲' : '▼'} {Math.abs(diffPct)}%
+            </span>
+            <span className="text-[12px] text-navy-500">so tháng trước</span>
+          </div>
+        )}
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
+        <div className="rounded-md border border-line p-4 bg-cream/40">
+          <div className="text-[12px] text-navy-600 mb-1">Tháng {prev.month}</div>
+          <div className="text-xl font-bold text-navy-800">{vndShort(prev.actual2026)} đ</div>
+          <div className="text-[12px] text-navy-500 mt-1">Target: {vndShort(prev.target2026)} đ · {prev.pctTarget}%</div>
+        </div>
+        <div className="rounded-md border border-line p-4 bg-cream/40">
+          <div className="text-[12px] text-navy-600 mb-1">Tháng {curr.month}</div>
+          <div className="text-xl font-bold text-navy-800">{vndShort(curr.actual2026)} đ</div>
+          <div className="text-[12px] text-navy-500 mt-1">Target: {vndShort(curr.target2026)} đ · {curr.pctTarget}%</div>
+        </div>
+        <div className={cn(
+          'rounded-md border p-4',
+          up ? 'bg-green-50 border-green-200' : 'bg-red-50 border-red-200',
+        )}>
+          <div className="text-[12px] text-navy-600 mb-1">Chênh lệch</div>
+          <div className={cn('text-xl font-bold', up ? 'text-green-700' : 'text-red-700')}>
+            {up ? '+' : ''}{vndShort(diff)} đ
+          </div>
+          <div className={cn('text-[12px] mt-1', up ? 'text-green-600' : 'text-red-600')}>
+            {diffPct !== null && `${up ? '+' : ''}${diffPct}% so tháng ${prev.month}`}
           </div>
         </div>
+      </div>
+
+      <div className="h-40 w-full">
+        <ResponsiveContainer width="100%" height="100%">
+          <ComposedChart data={barData} margin={{ top: 5, right: 10, left: 0, bottom: 0 }}>
+            <CartesianGrid strokeDasharray="3 3" stroke="#EDE6D8" vertical={false} />
+            <XAxis dataKey="name" stroke="#46597b" fontSize={12} tickLine={false} axisLine={false} />
+            <YAxis stroke="#9fb0c7" fontSize={11} tickLine={false} axisLine={false}
+              tickFormatter={(v) => v >= 1e9 ? `${(v / 1e9).toFixed(1)}t` : v >= 1e6 ? `${Math.round(v / 1e6)}tr` : String(v)} width={40} />
+            <Tooltip
+              contentStyle={{ backgroundColor: '#fff', borderColor: '#E7E0D3', borderRadius: 8, fontSize: 12, boxShadow: '0 4px 14px rgba(27,42,65,0.10)' }}
+              formatter={(v: number) => vndShort(v) + ' đ'} />
+            <Legend wrapperStyle={{ fontSize: 12 }} />
+            <Bar dataKey="value" name="Thực tế" fill="#1B2A41" radius={[4, 4, 0, 0]} />
+            <Line type="monotone" dataKey="target" name="Mục tiêu" stroke="#C9A961" strokeWidth={1.5} strokeDasharray="4 3" dot={{ fill: '#C9A961', r: 4 }} />
+          </ComposedChart>
+        </ResponsiveContainer>
       </div>
     </div>
   );

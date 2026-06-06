@@ -1,0 +1,267 @@
+'use client';
+
+import { useState, useEffect, useMemo } from 'react';
+import {
+  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, ComposedChart, Line,
+  PieChart, Pie, Cell,
+} from 'recharts';
+import {
+  Target, TrendingUp, Percent, Wallet, CalendarDays, RefreshCw, FileSpreadsheet, Music2,
+} from 'lucide-react';
+import { getTikTokDashboard, TikTokDashboardData, TikTokMonthSummary } from '@/lib/api';
+import { cn } from '@/lib/utils';
+import ChannelDashboardSkeleton from './ChannelDashboardSkeleton';
+
+let _tiktokCache: { data: TikTokDashboardData; ts: number } | null = null;
+const CACHE_TTL = 5 * 60 * 1000;
+
+interface Props { onViewRaw?: () => void }
+
+const numVN = (n: number) => (n ?? 0).toLocaleString('vi-VN');
+const moneyShort = (n: number): string => {
+  const v = Math.abs(n);
+  if (v >= 1_000_000_000) return `${(n / 1_000_000_000).toFixed(2)} tỷ`;
+  if (v >= 1_000_000)     return `${(n / 1_000_000).toFixed(1)} tr`;
+  if (v >= 1_000)         return `${(n / 1_000).toFixed(0)} k`;
+  return numVN(n);
+};
+
+const STATUS_META: Record<'exceed' | 'met' | 'miss', { label: string; cls: string }> = {
+  exceed: { label: 'Vượt',      cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+  met:    { label: 'Đạt',       cls: 'bg-sky-50 text-sky-700 border-sky-200' },
+  miss:   { label: 'Không đạt', cls: 'bg-rose-50 text-rose-700 border-rose-200' },
+};
+
+const SOURCE_COLORS = { affiliate: '#1B2A41', vsa: '#3B82F6', ttms: '#F59E0B', livestream: '#10B981' };
+const SOURCE_LABELS = { affiliate: 'AFFILIATE', vsa: 'VSA-INHOUSE', ttms: 'TTMS', livestream: 'LIVESTREAM' };
+
+export default function TikTokDashboard({ onViewRaw }: Props) {
+  const [data, setData]       = useState<TikTokDashboardData | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError]     = useState<string | null>(null);
+  const [activeMonth, setActiveMonth] = useState<number | null>(null);
+
+  const fetchData = async (quiet = false) => {
+    if (!quiet) setLoading(true);
+    const res = await getTikTokDashboard();
+    if (res?.success && res.data) {
+      _tiktokCache = { data: res.data, ts: Date.now() };
+      setData(res.data);
+      if (activeMonth == null) setActiveMonth(res.data.current?.month ?? null);
+    } else if (!quiet) { setError('Không tải được dashboard.'); }
+    if (!quiet) setLoading(false);
+  };
+
+  useEffect(() => {
+    if (_tiktokCache && Date.now() - _tiktokCache.ts < CACHE_TTL) {
+      setData(_tiktokCache.data);
+      setActiveMonth(_tiktokCache.data.current?.month ?? null);
+      setLoading(false);
+      fetchData(true);
+    } else {
+      fetchData(false);
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const shown: TikTokMonthSummary | null = useMemo(() => {
+    if (!data) return null;
+    return data.allMonths.find((m) => m.month === activeMonth) || data.current;
+  }, [data, activeMonth]);
+
+  if (loading) return <ChannelDashboardSkeleton />;
+  if (error || !data || !shown) return <div className="p-8 text-center text-rose-600">{error || 'Chưa có dữ liệu.'}</div>;
+
+  const meta = shown.status ? STATUS_META[shown.status] : null;
+
+  // Build chart data: merge target + actual daily
+  const daysInMonth = new Date(2026, shown.month, 0).getDate();
+  const chartData = Array.from({ length: daysInMonth }, (_, i) => {
+    const day = i + 1;
+    const t = shown.targetDaily?.find((d) => d.day === day);
+    const a = shown.actualDaily?.find((d) => d.day === day);
+    return {
+      day,
+      'Target NMV': t?.total ?? 0,
+      'Actual NMV': a?.nmv ?? 0,
+      'GMV':        a?.gmv ?? 0,
+    };
+  });
+
+  const pieData = shown.targetByChannel
+    ? [
+        { name: SOURCE_LABELS.affiliate,  value: shown.targetByChannel.affiliate,  color: SOURCE_COLORS.affiliate },
+        { name: SOURCE_LABELS.vsa,        value: shown.targetByChannel.vsa,        color: SOURCE_COLORS.vsa },
+        { name: SOURCE_LABELS.ttms,       value: shown.targetByChannel.ttms,       color: SOURCE_COLORS.ttms },
+        { name: SOURCE_LABELS.livestream, value: shown.targetByChannel.livestream, color: SOURCE_COLORS.livestream },
+      ]
+    : [];
+
+  const marginPct = shown.actualNMV && shown.actualNMV > 0 ? Math.round((shown.profit! / shown.actualNMV) * 1000) / 10 : 0;
+
+  return (
+    <div className="space-y-4">
+      {/* Header */}
+      <div className="bg-white border border-line rounded-md px-4 py-3 flex items-center justify-between flex-wrap gap-3">
+        <div className="flex items-center gap-2 flex-wrap">
+          <CalendarDays strokeWidth={1.75} className="w-4 h-4 text-navy-600" />
+          <span className="text-[12px] text-navy-600 font-semibold">Tháng:</span>
+          <div className="flex gap-1">
+            {data.allMonths.map((m) => (
+              <button key={m.month}
+                onClick={() => setActiveMonth(m.month)}
+                className={cn(
+                  'text-[12px] px-2.5 py-1 rounded-md border transition-colors font-medium',
+                  m.month === shown.month
+                    ? 'bg-navy-800 text-white border-navy-800'
+                    : 'bg-white text-navy-600 border-line hover:border-navy-300',
+                )}>
+                T{m.month}
+                {m.month === data.current?.month && (
+                  <span className="ml-1 inline-block w-1.5 h-1.5 rounded-full bg-amber-400" title="Tháng hiện tại" />
+                )}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <button onClick={() => fetchData()} className="text-[12px] font-medium text-navy-700 hover:text-navy-800 border border-line hover:border-navy-300 px-2.5 py-1.5 rounded-md transition-colors flex items-center gap-1.5">
+            <RefreshCw strokeWidth={1.75} className="w-3.5 h-3.5" /> Tải lại
+          </button>
+          {onViewRaw && (
+            <button onClick={onViewRaw} className="text-[12px] font-medium text-navy-700 hover:text-navy-800 border border-line hover:border-navy-300 px-2.5 py-1.5 rounded-md transition-colors flex items-center gap-1.5">
+              <FileSpreadsheet strokeWidth={1.75} className="w-3.5 h-3.5" /> Xem file gốc
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* KPI cards */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <KpiCard icon={<Target strokeWidth={1.75} className="w-4 h-4 text-navy-600" />}
+                 label="Mục tiêu NMV" value={shown.targetTotal ? moneyShort(shown.targetTotal) : '—'}
+                 sub={shown.targetTotal ? `Tháng ${shown.month}` : 'Chưa có target'} />
+        <KpiCard icon={<TrendingUp strokeWidth={1.75} className="w-4 h-4 text-emerald-600" />}
+                 label="Đã đạt NMV" value={shown.actualNMV ? moneyShort(shown.actualNMV) : '—'}
+                 sub={shown.actualNMV ? `GMV ${moneyShort(shown.actualGMV!)} · Hoàn ${moneyShort(shown.actualRefund!)}` : 'Chưa có actual'} />
+        <KpiCard icon={<Percent strokeWidth={1.75} className="w-4 h-4 text-amber-600" />}
+                 label="% Đạt" value={shown.pctTarget ? `${shown.pctTarget}%` : '—'}
+                 badge={meta && <span className={cn('text-[11px] font-bold px-2 py-0.5 rounded border', meta.cls)}>{meta.label}</span>} />
+        <KpiCard icon={<Wallet strokeWidth={1.75} className="w-4 h-4 text-rose-600" />}
+                 label="Lãi gộp (NMV − Giá vốn)" value={shown.profit ? moneyShort(shown.profit) : '—'}
+                 sub={shown.profit ? `Margin ${marginPct}% · COGS ${moneyShort(shown.actualCOGS!)}` : 'Chưa có actual'} />
+      </div>
+
+      {/* Chart + pie */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div className="lg:col-span-2 bg-white border border-line rounded-md p-4">
+          <h3 className="text-sm font-bold text-navy-800 mb-1">NMV theo ngày · {shown.monthLabel}</h3>
+          <p className="text-[11px] text-navy-500 mb-3">Xám = Target NMV · Navy = Actual NMV · Đường cam = GMV</p>
+          <ResponsiveContainer width="100%" height={260}>
+            <ComposedChart data={chartData} margin={{ top: 8, right: 16, left: -8, bottom: 4 }}>
+              <CartesianGrid strokeDasharray="3 3" stroke="#E5E7EB" />
+              <XAxis dataKey="day" tick={{ fontSize: 11, fill: '#475569' }} interval={1} />
+              <YAxis tick={{ fontSize: 11, fill: '#475569' }} tickFormatter={(v) => moneyShort(v as number)} width={70} />
+              <Tooltip formatter={(v: number) => `${numVN(v)} đ`} labelFormatter={(l) => `Ngày ${l}`} />
+              <Legend wrapperStyle={{ fontSize: 12 }} />
+              <Bar dataKey="Target NMV" fill="#CBD5E1" radius={[2, 2, 0, 0]} />
+              <Bar dataKey="Actual NMV" fill="#1B2A41" radius={[2, 2, 0, 0]} />
+              <Line type="monotone" dataKey="GMV" stroke="#F59E0B" strokeWidth={2} dot={false} />
+            </ComposedChart>
+          </ResponsiveContainer>
+        </div>
+
+        <div className="bg-white border border-line rounded-md p-4 flex flex-col">
+          <h3 className="text-sm font-bold text-navy-800 mb-1">Target theo nguồn</h3>
+          {pieData.length === 0 ? (
+            <div className="flex-1 flex items-center justify-center text-navy-500 text-sm py-8">Chưa có target T{shown.month}</div>
+          ) : (
+            <>
+              <ResponsiveContainer width="100%" height={180}>
+                <PieChart>
+                  <Pie data={pieData} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={70} innerRadius={40}>
+                    {pieData.map((entry, i) => <Cell key={i} fill={entry.color} />)}
+                  </Pie>
+                  <Tooltip formatter={(v: number) => moneyShort(v)} />
+                </PieChart>
+              </ResponsiveContainer>
+              <div className="space-y-1.5">
+                {pieData.map((p) => (
+                  <div key={p.name} className="flex items-center justify-between text-[11px]">
+                    <div className="flex items-center gap-1.5">
+                      <span className="w-2.5 h-2.5 rounded-sm" style={{ background: p.color }} />
+                      <span className="text-navy-700 font-medium">{p.name}</span>
+                    </div>
+                    <span className="font-mono tabular-nums text-navy-800 font-semibold">{moneyShort(p.value)}</span>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* Bảng tháng */}
+      <div className="bg-white border border-line rounded-md overflow-hidden">
+        <div className="px-4 py-2.5 border-b border-line bg-cream/40">
+          <h3 className="text-sm font-bold text-navy-800">So sánh các tháng</h3>
+        </div>
+        <table className="w-full text-[12px]">
+          <thead className="bg-navy-50/40 text-navy-700">
+            <tr>
+              <th className="text-left px-3 py-2 font-semibold">Tháng</th>
+              <th className="text-right px-3 py-2 font-semibold">Target NMV</th>
+              <th className="text-right px-3 py-2 font-semibold">Actual NMV</th>
+              <th className="text-right px-3 py-2 font-semibold">% Đạt</th>
+              <th className="text-right px-3 py-2 font-semibold">GMV</th>
+              <th className="text-right px-3 py-2 font-semibold">Hoàn hủy</th>
+              <th className="text-right px-3 py-2 font-semibold">Giá vốn</th>
+              <th className="text-right px-3 py-2 font-semibold">Lãi gộp</th>
+            </tr>
+          </thead>
+          <tbody>
+            {data.allMonths.map((m) => {
+              const sMeta = m.status ? STATUS_META[m.status] : null;
+              return (
+                <tr key={m.month} onClick={() => setActiveMonth(m.month)}
+                    className={cn('border-t border-line cursor-pointer hover:bg-cream/50 transition-colors',
+                                  m.month === shown.month && 'bg-navy-50/60')}>
+                  <td className="px-3 py-1.5 font-semibold text-navy-800">T{m.month}</td>
+                  <td className="px-3 py-1.5 text-right font-mono tabular-nums">{m.targetTotal ? moneyShort(m.targetTotal) : '—'}</td>
+                  <td className="px-3 py-1.5 text-right font-mono tabular-nums">{m.actualNMV ? moneyShort(m.actualNMV) : '—'}</td>
+                  <td className="px-3 py-1.5 text-right">
+                    {m.pctTarget !== undefined ? (
+                      <span className={cn('font-bold text-[11px] px-1.5 py-0.5 rounded border', sMeta?.cls)}>{m.pctTarget}%</span>
+                    ) : <span className="text-navy-400">—</span>}
+                  </td>
+                  <td className="px-3 py-1.5 text-right font-mono tabular-nums">{m.actualGMV ? moneyShort(m.actualGMV) : '—'}</td>
+                  <td className="px-3 py-1.5 text-right font-mono tabular-nums text-rose-600">{m.actualRefund ? moneyShort(m.actualRefund) : '—'}</td>
+                  <td className="px-3 py-1.5 text-right font-mono tabular-nums">{m.actualCOGS ? moneyShort(m.actualCOGS) : '—'}</td>
+                  <td className="px-3 py-1.5 text-right font-mono tabular-nums font-bold text-emerald-700">{m.profit ? moneyShort(m.profit) : '—'}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+function KpiCard({ icon, label, value, sub, badge }: {
+  icon: React.ReactNode; label: string; value: string; sub?: string; badge?: React.ReactNode;
+}) {
+  return (
+    <div className="bg-white border border-line rounded-md p-4">
+      <div className="flex items-center justify-between mb-2">
+        <div className="flex items-center gap-1.5">
+          {icon}
+          <span className="text-[11px] font-semibold text-navy-600 uppercase tracking-wide">{label}</span>
+        </div>
+        {badge}
+      </div>
+      <p className="text-xl font-bold font-display text-navy-800 leading-tight">{value}</p>
+      {sub && <p className="text-[11px] text-navy-500 mt-1 font-medium">{sub}</p>}
+    </div>
+  );
+}

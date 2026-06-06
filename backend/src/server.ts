@@ -40,18 +40,25 @@ app.use(cors({
     if (/^https?:\/\/(localhost|127\.0\.0\.1|10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})(:\d+)?$/.test(origin)) {
       return callback(null, true);
     }
+    // Cloudflare dashboard — cần để gửi tunnel token về backend
+    if (/^https:\/\/.*\.cloudflare\.com$/.test(origin)) return callback(null, true);
+    // Cloudflare tunnel domains
+    if (/^https:\/\/.*\.trycloudflare\.com$/.test(origin)) return callback(null, true);
     return callback(null, false);
   },
   credentials: true,
 }));
 
 app.use(express.json({ limit: '10mb' }));
+app.use(express.text({ limit: '10mb' })); // Cho phép body text/plain (dùng để nhận tunnel token)
 
-// Rate limiting
+// Rate limiting — tool nội bộ 1 người dùng, dashboard tự refresh nhiều call/phút
 const limiter = rateLimit({
   windowMs: 60 * 1000, // 1 minute
-  max: 60, // 60 requests per minute
+  max: 200, // 200 requests/phút (đủ cho auto-refresh + thao tác); chặn lạm dụng
   message: { success: false, error: 'Too many requests, please slow down.' },
+  standardHeaders: true,
+  legacyHeaders: false,
 });
 app.use('/api/', limiter);
 

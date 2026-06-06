@@ -44,6 +44,7 @@ export interface InventoryItem {
   productName:    string;
   color?:         string;
   size?:          string;
+  category?:      string;   // tên danh mục (từ /biz/sku_category/get_all)
   warehouseCode:  string;
   totalQty:       number;
   availableQty:   number;
@@ -72,6 +73,7 @@ export interface InventoryData {
   newCount:       number;   // SKU hàng mới
   slowCount:      number;   // SKU bán chậm / ế
   deadStockValue: number;   // giá trị tồn của hàng chậm (vốn đọng)
+  categories?:    Record<string, string>; // map id → tên danh mục
   items:          InventoryItem[];
   source:         'qerp_scrape';
 }
@@ -101,6 +103,7 @@ export interface DaySnapshot {
   inventory?: InventoryData;
   cost?:      CostData;
   ai?:        AiAnalysis;
+  strategy?:  unknown;  // StrategyReport — import lazy để tránh circular
   /** Cờ cho biết phần nào thu thập thành công */
   collected:  { revenue: boolean; inventory: boolean; cost: boolean };
 }
@@ -178,6 +181,56 @@ export async function getRecentSnapshots(days = 30): Promise<DaySnapshot[]> {
     if (s) snaps.push(s);
   }
   return snaps;
+}
+
+// ─── Snapshot cleanup ────────────────────────────────
+
+/** Xoá snapshot cũ hơn retainDays ngày. Trả về số file đã xoá */
+export async function cleanOldSnapshots(retainDays = 90): Promise<number> {
+  const dates = await listSnapshotDates();
+  const cutoffDate = new Date();
+  cutoffDate.setDate(cutoffDate.getDate() - retainDays);
+  const cutoff = cutoffDate.toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' });
+  let count = 0;
+  for (const d of dates) {
+    if (d < cutoff) {
+      try { await fs.unlink(snapshotPath(d)); count++; } catch { /* ignore */ }
+    }
+  }
+  return count;
+}
+
+// ─── Scrape Log ───────────────────────────────────────
+
+const SCRAPE_LOG_PATH = path.join(DATA_DIR, 'scrape-log.json');
+const MAX_LOG_ENTRIES = 100;
+
+export interface ScrapeLogEntry {
+  ts:       string;    // ISO timestamp
+  date:     string;    // YYYY-MM-DD
+  success:  boolean;
+  skuCount: number;
+  errors:   string[];
+  durationMs?: number;
+}
+
+export async function appendScrapeLog(entry: ScrapeLogEntry): Promise<void> {
+  let entries: ScrapeLogEntry[] = [];
+  try {
+    const raw = await fs.readFile(SCRAPE_LOG_PATH, 'utf8');
+    entries = JSON.parse(raw) as ScrapeLogEntry[];
+  } catch { /* first run */ }
+  entries.unshift(entry);
+  if (entries.length > MAX_LOG_ENTRIES) entries.length = MAX_LOG_ENTRIES;
+  await fs.writeFile(SCRAPE_LOG_PATH, JSON.stringify(entries, null, 2), 'utf8');
+}
+
+export async function getScrapeLog(n = 20): Promise<ScrapeLogEntry[]> {
+  try {
+    const raw = await fs.readFile(SCRAPE_LOG_PATH, 'utf8');
+    const entries = JSON.parse(raw) as ScrapeLogEntry[];
+    return entries.slice(0, n);
+  } catch { return []; }
 }
 
 /** Cập nhật từng phần snapshot ngày hôm nay (merge, không xoá phần khác) */

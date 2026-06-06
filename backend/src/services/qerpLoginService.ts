@@ -1,18 +1,16 @@
 /**
  * ============================================================
- * Q-ERP Login Service — đăng nhập KHÔNG cần terminal
+ * Q-ERP Login Service
  * ============================================================
- * Nút "Đăng nhập Q-ERP" trên web gọi startQerpLogin():
- *   → mở Chrome thật (trên MÁY CHỦ) tới portal QianYi,
- *   → chạy nền chờ tới khi vào được trang chính (đăng nhập xong),
- *   → tự lưu phiên (persistent profile) rồi đóng cửa sổ.
- * Frontend hỏi getLoginState() mỗi vài giây để biết đã xong chưa.
+ * Hai chế độ:
+ *   1) AUTO (ưu tiên): nếu có QERP_USERNAME + QERP_PASSWORD trong .env
+ *      → tự điền form, đăng nhập, lưu phiên — không cần người.
+ *   2) THỦ CÔNG (fallback): mở cửa sổ Chrome trên máy chủ, chờ người đăng nhập tay.
  *
- * Lưu ý: cửa sổ Chrome hiện ra trên máy chủ (máy chạy app), không phải
- * trên máy người bấm từ xa — vì phiên gắn với máy chủ.
+ * Cả hai đều lưu phiên vào persistent profile (data/qerp-profile).
  * ============================================================
  */
-import { launchQerpContext } from '../lib/qerpScraper';
+import { launchQerpContext, autoLoginWithCredentials } from '../lib/qerpScraper';
 import { logger } from '../lib/logger';
 
 const PORTAL_URL = process.env.QERP_PORTAL_URL || 'https://asia.qianyierp.com';
@@ -27,50 +25,75 @@ export function getLoginState(): { state: LoginState; message: string } {
   return { state, message };
 }
 
-/** Mở cửa sổ đăng nhập (chạy nền, trả về ngay). */
+/**
+ * Bắt đầu đăng nhập Q-ERP.
+ * - Nếu có credentials trong .env → auto-login ngầm (không cần mở cửa sổ).
+ * - Nếu không có → mở cửa sổ Chrome thủ công như cũ.
+ */
 export function startQerpLogin(): { state: LoginState; message: string } {
-  // Đang chờ rồi thì không mở thêm cửa sổ
   if (state === 'waiting' && Date.now() - startedAt < 11 * 60 * 1000) {
-    return { state, message: message || 'Đang chờ đăng nhập trong cửa sổ Chrome đã mở trên máy chủ.' };
+    return { state, message: message || 'Đang xử lý đăng nhập...' };
   }
 
-  state = 'waiting';
+  state    = 'waiting';
   startedAt = Date.now();
-  message = 'Đã mở cửa sổ Chrome trên máy chủ — vui lòng đăng nhập Q-ERP rồi để yên (hệ thống tự nhận).';
 
-  // Chạy nền, không chặn HTTP response
-  (async () => {
-    try {
-      const ctx  = await launchQerpContext(false); // headed — phải hiện cửa sổ
-      const page = ctx.pages()[0] ?? await ctx.newPage();
-      await page.goto(PORTAL_URL).catch(() => {});
+  const hasCredentials = !!(process.env.QERP_USERNAME && process.env.QERP_PASSWORD);
+  message = hasCredentials
+    ? '🤖 Đang tự động đăng nhập Q-ERP bằng tài khoản đã cấu hình...'
+    : '🖥️ Đã mở cửa sổ Chrome trên máy chủ — vui lòng đăng nhập Q-ERP rồi để yên.';
 
-      let ok = false;
-      for (let i = 0; i < 300; i++) {            // tối đa ~10 phút
-        await page.waitForTimeout(2000);
-        let url = '';
-        try { url = page.url(); } catch { break; }                       // tab đã đóng
-        if (/\/views\//.test(url) && !/\/views\/(login|register)/.test(url)) { ok = true; break; }
-        if (ctx.pages().length === 0) break;
+  if (hasCredentials) {
+    // ── Chế độ AUTO ──────────────────────────────────────────
+    (async () => {
+      try {
+        const ctx = await launchQerpContext(false);
+        await autoLoginWithCredentials(ctx);
+        await ctx.close();
+        state   = 'success';
+        message = '✅ Đăng nhập Q-ERP tự động thành công! Hệ thống sẵn sàng quét kho.';
+        logger.info('[QerpLogin] Auto-login thành công.');
+      } catch (e) {
+        state   = 'error';
+        message = `❌ Auto-login thất bại: ${(e as Error).message}`;
+        logger.error('[QerpLogin] Auto-login lỗi:', e);
       }
+    })();
+  } else {
+    // ── Chế độ THỦ CÔNG ──────────────────────────────────────
+    (async () => {
+      try {
+        const ctx  = await launchQerpContext(false);
+        const page = ctx.pages()[0] ?? await ctx.newPage();
+        await page.goto(PORTAL_URL).catch(() => {});
 
-      if (ok) {
-        await page.waitForTimeout(3000);          // để profile ghi phiên
-        state = 'success';
-        message = 'Đã kết nối Q-ERP thành công.';
-        logger.info('[QerpLogin] Đăng nhập thành công, đã lưu phiên.');
-      } else {
-        state = 'error';
-        message = 'Chưa đăng nhập xong (hết thời gian chờ). Bấm "Đăng nhập Q-ERP" để thử lại.';
-        logger.warn('[QerpLogin] Hết thời gian chờ đăng nhập.');
+        let ok = false;
+        for (let i = 0; i < 300; i++) {
+          await page.waitForTimeout(2000);
+          let url = '';
+          try { url = page.url(); } catch { break; }
+          if (/\/views\//.test(url) && !/\/views\/(login|register)/.test(url)) { ok = true; break; }
+          if (ctx.pages().length === 0) break;
+        }
+
+        if (ok) {
+          await page.waitForTimeout(3000);
+          state   = 'success';
+          message = '✅ Đã kết nối Q-ERP thành công.';
+          logger.info('[QerpLogin] Đăng nhập thủ công thành công.');
+        } else {
+          state   = 'error';
+          message = '⏰ Hết thời gian chờ. Bấm "Đăng nhập Q-ERP" để thử lại.';
+          logger.warn('[QerpLogin] Hết thời gian chờ đăng nhập thủ công.');
+        }
+        await ctx.close();
+      } catch (e) {
+        state   = 'error';
+        message = `❌ Lỗi mở trình duyệt: ${(e as Error).message}`;
+        logger.error('[QerpLogin] Lỗi:', e);
       }
-      await ctx.close();                          // persistent context lưu profile khi đóng
-    } catch (e) {
-      state = 'error';
-      message = `Lỗi mở trình duyệt: ${(e as Error).message}`;
-      logger.error('[QerpLogin] Lỗi:', e);
-    }
-  })();
+    })();
+  }
 
   return { state, message };
 }
