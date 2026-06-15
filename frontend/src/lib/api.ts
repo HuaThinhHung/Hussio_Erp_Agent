@@ -479,7 +479,11 @@ export const getTikTokDashboard = () =>
   apiFetch<{ success: boolean; data: TikTokDashboardData }>('/data/channel/tiktok/dashboard').catch(() => null);
 
 export interface FacebookDailyPoint { day: number; date: string; revenue: number }
-export interface FacebookProduct { sku: string; name: string; qty: number; revenue: number }
+export interface FacebookProduct {
+  sku: string; name: string; qty: number; revenue: number;
+  stockAvailable?: number; variantCount?: number; dailySales?: number;
+  daysLeft?: number; stockTag?: 'low' | 'ok' | 'none';
+}
 export interface FacebookMonthSummary {
   month: number; monthLabel: string;
   totalRevenue: number; daysWithData: number; avgPerDay: number;

@@ -146,7 +146,8 @@ export default function FacebookDashboard({ onViewRaw }: Props) {
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
         <div className="lg:col-span-3 bg-white border border-line rounded-md overflow-hidden">
           <div className="px-4 py-2.5 border-b border-line bg-cream/40">
-            <h3 className="text-sm font-bold text-navy-800">Top 10 sản phẩm · {shown.monthLabel}</h3>
+            <h3 className="text-sm font-bold text-navy-800">Top 10 sản phẩm · {shown.monthLabel} — kèm tồn kho</h3>
+            <p className="text-[11px] text-navy-500 mt-0.5">Tồn = gộp mọi size/màu của mã gốc (Q-ERP) · <span className="text-rose-600 font-semibold">đỏ</span> = bán mạnh nhưng sắp hết (≤20 ngày)</p>
           </div>
           <table className="w-full text-[12px]">
             <thead className="bg-navy-50/40 text-navy-700">
@@ -154,8 +155,10 @@ export default function FacebookDashboard({ onViewRaw }: Props) {
                 <th className="text-left px-3 py-2 font-semibold">#</th>
                 <th className="text-left px-3 py-2 font-semibold">Mã SP</th>
                 <th className="text-left px-3 py-2 font-semibold">Tên</th>
-                <th className="text-right px-3 py-2 font-semibold">SL</th>
+                <th className="text-right px-3 py-2 font-semibold">SL bán</th>
                 <th className="text-right px-3 py-2 font-semibold">Doanh thu</th>
+                <th className="text-right px-3 py-2 font-semibold">Tồn còn</th>
+                <th className="text-right px-3 py-2 font-semibold">Còn (ngày)</th>
               </tr>
             </thead>
             <tbody>
@@ -166,10 +169,20 @@ export default function FacebookDashboard({ onViewRaw }: Props) {
                   <td className="px-3 py-1.5 text-navy-700 truncate max-w-[260px]" title={p.name}>{p.name}</td>
                   <td className="px-3 py-1.5 text-right font-mono tabular-nums">{numVN(p.qty)}</td>
                   <td className="px-3 py-1.5 text-right font-mono tabular-nums font-bold text-emerald-700">{moneyShort(p.revenue)}</td>
+                  <td className={cn('px-3 py-1.5 text-right font-mono tabular-nums', p.stockTag === 'low' ? 'text-rose-600 font-bold' : 'text-navy-700')}>
+                    {p.stockTag === 'none' || p.stockAvailable == null
+                      ? <span className="text-navy-300">—</span>
+                      : <>{numVN(p.stockAvailable)}{p.variantCount ? <span className="text-navy-400 font-normal"> ·{p.variantCount}</span> : null}</>}
+                  </td>
+                  <td className={cn('px-3 py-1.5 text-right font-mono tabular-nums', p.stockTag === 'low' ? 'text-rose-600 font-bold' : 'text-navy-600')}>
+                    {p.stockTag === 'none' || p.daysLeft == null
+                      ? <span className="text-navy-300">—</span>
+                      : (p.daysLeft >= 999 ? '∞' : numVN(p.daysLeft))}
+                  </td>
                 </tr>
               ))}
               {shown.topProducts.length === 0 && (
-                <tr><td colSpan={5} className="px-3 py-6 text-center text-navy-500">Chưa có data SP cho tháng này.</td></tr>
+                <tr><td colSpan={7} className="px-3 py-6 text-center text-navy-500">Chưa có data SP cho tháng này.</td></tr>
               )}
             </tbody>
           </table>

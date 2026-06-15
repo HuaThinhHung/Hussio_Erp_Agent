@@ -8,6 +8,7 @@
  */
 import { listChannelTabs, fetchChannelTabRows, SheetTab } from '../lib/channelSheetsClient'; // eslint-disable-line @typescript-eslint/no-unused-vars
 import { parseVndNumber } from '../lib/sheetClient';
+import { getLatestInventorySnapshot } from './storageService';
 import { logger } from '../lib/logger';
 
 export interface WebDailyPoint {
@@ -501,6 +502,12 @@ export interface FacebookDailyPoint {
 }
 export interface FacebookProduct {
   sku: string; name: string; qty: number; revenue: number;
+  // Ghép tồn kho Q-ERP — gộp biến thể theo mã gốc (FB "428" → Q-ERP "428-*")
+  stockAvailable?: number;   // tổng tồn khả dụng các biến thể
+  variantCount?:   number;   // số biến thể Q-ERP khớp tiền tố
+  dailySales?:     number;   // tốc độ bán/ngày (Q-ERP, mọi kênh)
+  daysLeft?:       number;   // số ngày còn bán (tồn / tốc độ); 999 = không bán
+  stockTag?:       'low' | 'ok' | 'none';  // none = không khớp mã Q-ERP nào
 }
 export interface FacebookMonthSummary {
   month: number; monthLabel: string;
@@ -582,6 +589,34 @@ export async function buildFacebookDashboard(): Promise<FacebookDashboard> {
     });
   }
   allMonths.sort((a, b) => a.month - b.month);
+
+  // ── Ghép tồn kho Q-ERP vào top sản phẩm (gộp biến thể theo mã gốc) ──
+  // FB ghi mã gốc (vd "428"); Q-ERP ghi mã biến thể ("428-19", "428-74"...).
+  try {
+    const snap     = await getLatestInventorySnapshot();
+    const invItems = snap?.inventory?.items ?? [];
+    if (invItems.length) {
+      const stockOf = (skuRaw: string) => {
+        const base = (skuRaw || '').trim();
+        if (!base) return null;
+        const variants      = invItems.filter((it) => it.productCode === base || it.productCode.startsWith(base + '-'));
+        const stockAvailable = variants.reduce((s, it) => s + (it.availableQty ?? 0), 0);
+        const dailySales     = variants.reduce((s, it) => s + (it.avgDailySales ?? 0), 0);
+        const variantCount   = variants.length;
+        const daysLeft       = dailySales > 0 ? Math.round(stockAvailable / dailySales) : (stockAvailable > 0 ? 999 : 0);
+        const stockTag: 'low' | 'ok' | 'none' = variantCount === 0 ? 'none' : (daysLeft <= 20 ? 'low' : 'ok');
+        return { stockAvailable, dailySales: Math.round(dailySales * 10) / 10, variantCount, daysLeft, stockTag };
+      };
+      for (const m of allMonths) {
+        m.topProducts = m.topProducts.map((p) => {
+          const st = stockOf(p.sku);
+          return st ? { ...p, ...st } : p;
+        });
+      }
+    }
+  } catch (e) {
+    logger.warn(`[Facebook] Ghép tồn kho lỗi: ${(e as Error).message}`);
+  }
 
   const vnMonth = parseInt(new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).split('-')[1], 10);
   const current = allMonths.find((m) => m.month === vnMonth) || allMonths[allMonths.length - 1] || null;
