@@ -75,7 +75,6 @@ hussio-erp-agent/
 ├── start.bat / stop.bat              ← khởi động / tắt cả 2 server (Windows)
 ├── start-prod.bat                    ← chạy chế độ production (build + node)
 ├── deploy-online.bat / .cjs          ← đưa app ra internet (Cloudflare quick tunnel) + tự gửi link Telegram
-├── RA-SOAT-VA-PLAN.md                ← Rà soát code chết + plan phát triển 5 phase
 └── SETUP_GUIDE.md / TRIEN-KHAI-TEN-MIEN.md / cho-sep-xem-online.bat
 ```
 
@@ -193,7 +192,7 @@ File tổng hợp **Cha** + 4 file con theo kênh (mục tiêu: quét đủ → 
 - **Facebook:** `.../d/1e-974qmSDm6UiC5rVzdTO62S4Juvzsab`
 - **Web:** `.../d/1q3ES1Jbq_-nXZVTgiM7KLSoeTq4WR_b5fvw8tXuwUVw`
 
-> Hiện `sheetClient.ts` đọc file tổng hợp (doanh thu + chi phí). Việc đọc thêm 4 file con (GMV/ROI từng kênh) là hạng mục Phase 4 — xem `RA-SOAT-VA-PLAN.md`.
+> Hiện `sheetClient.ts` đọc file tổng hợp (doanh thu + chi phí). Việc đọc thêm 4 file con (GMV/ROI từng kênh) là hạng mục Phase 4.
 
 ## Cách chạy
 
