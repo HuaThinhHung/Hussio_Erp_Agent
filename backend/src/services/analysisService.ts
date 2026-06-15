@@ -1,20 +1,16 @@
 /**
  * ============================================================
- * AI Analysis Service — Claude phân tích chiến lược
+ * AI Analysis Service — Phân tích chiến lược hằng ngày
  * ============================================================
- * Lấy doanh thu (Sheet) + lời/lỗ + tồn kho (snapshot) làm context,
- * cho Claude phân tích → khuyến nghị: nên nhập hàng nào, hàng/kênh
- * chậm cần né, kênh/chiến dịch hiệu quả. Lưu vào snapshot.ai.
+ * Dùng llmProvider (Gemini free hoặc Claude) — chọn qua AI_PROVIDER.
  * ============================================================
  */
-import Anthropic from '@anthropic-ai/sdk';
 import { fetchRevenue, computeProfitLoss, fetchMonthlyTrend } from '../lib/sheetClient';
 import { getLatestInventorySnapshot, patchTodaySnapshot, AiAnalysis } from './storageService';
 import { buildPurchaseAdvisory } from './advisorService';
 import { STRATEGY_BRAIN } from './strategyBrain';
+import { generateJson } from './llmProvider';
 import { logger } from '../lib/logger';
-
-const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
 const fmt   = (n: number) => (n || 0).toLocaleString('vi-VN') + 'đ';
 const short = (n: number) => (!n ? '0đ' : n >= 1e9 ? (n / 1e9).toFixed(2).replace(/\.?0+$/, '') + ' tỷ' : n >= 1e6 ? Math.round(n / 1e6).toLocaleString('vi-VN') + ' tr' : Math.round(n).toLocaleString('vi-VN') + 'đ');
@@ -22,7 +18,6 @@ const short = (n: number) => (!n ? '0đ' : n >= 1e9 ? (n / 1e9).toFixed(2).repla
 export async function runAiAnalysis(): Promise<AiAnalysis> {
   const monthNum = parseInt(new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).split('-')[1], 10);
 
-  // Revenue/PL tự lấy tab tháng hiện tại; thêm gợi ý nhập, phân loại tồn kho & xu hướng YoY
   const [rev, pl, snap, advisory, trend] = await Promise.all([
     fetchRevenue(),
     computeProfitLoss({ monthNum }),
@@ -68,15 +63,7 @@ export async function runAiAnalysis(): Promise<AiAnalysis> {
 }
 Tiếng Việt, ngắn gọn, quyết đoán, bám sát con số. Dùng đúng mã SKU trong dữ liệu, KHÔNG bịa mã.`;
 
-  const resp = await anthropic.messages.create({
-    model: process.env.CLAUDE_MODEL || 'claude-sonnet-4-6',
-    max_tokens: 1500,
-    system,
-    messages: [{ role: 'user', content: context }],
-  });
-
-  const textBlock = resp.content.find((c): c is Anthropic.TextBlock => c.type === 'text');
-  const raw = textBlock?.text ?? '{}';
+  const raw = await generateJson({ system, user: context, maxTokens: 1500 });
 
   let parsed: Partial<AiAnalysis> = {};
   try {

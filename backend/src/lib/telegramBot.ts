@@ -55,13 +55,14 @@ async function sendReply(chatId: number, text: string) {
 
 // ─── Direct Q-ERP report (không cần Claude API) ──────────────
 
-export type ReportSession = 'morning' | 'midday' | 'evening' | 'manual';
+export type ReportSession = 'morning' | 'midday' | 'afternoon' | 'evening' | 'manual';
 
 const SESSION_HEADER: Record<ReportSession, string> = {
-  morning: '☀️ *BÁO CÁO ĐẦU NGÀY — HUSSIO*',
-  midday:  '🌤️ *CẬP NHẬT GIỮA NGÀY — HUSSIO*',
-  evening: '🌙 *TỔNG KẾT CUỐI NGÀY — HUSSIO*',
-  manual:  '📊 *BÁO CÁO HUSSIO*',
+  morning:   '☀️ *BÁO CÁO ĐẦU NGÀY — HUSSIO*',
+  midday:    '🌤️ *CẬP NHẬT GIỮA NGÀY — HUSSIO*',
+  afternoon: '🌇 *CẬP NHẬT BUỔI CHIỀU — HUSSIO*',
+  evening:   '🌙 *TỔNG KẾT CUỐI NGÀY — HUSSIO*',
+  manual:    '📊 *BÁO CÁO HUSSIO*',
 };
 
 async function buildDirectReport(session: ReportSession = 'manual'): Promise<string> {

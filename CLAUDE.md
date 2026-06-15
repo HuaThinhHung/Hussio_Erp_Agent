@@ -17,7 +17,7 @@ Ba trụ cột:
 
 - **Backend:** Express.js + TypeScript, port **3001** (cố định)
 - **Frontend:** Next.js 14 (App Router) + TypeScript + Tailwind CSS, port **3000** (cố định)
-- **AI:** Claude (Anthropic SDK, Tool Use) — model qua `CLAUDE_MODEL` (mặc định `claude-sonnet-4-6`)
+- **AI:** Đa provider qua `services/llmProvider.ts` — `AI_PROVIDER=gemini` (mặc định, MIỄN PHÍ) hoặc `claude` (cần credit). Gemini dùng `GEMINI_MODEL` (mặc định `gemini-2.5-flash`); Claude dùng `CLAUDE_MODEL` (mặc định `claude-sonnet-4-6`). Tool Use chỉ Claude; Gemini nhồi sẵn context.
 - **Scrape kho:** Playwright (`launchPersistentContext`, Chrome thật — QianYi chặn headless)
 - **Doanh thu:** Google Sheet gviz CSV (read-only)
 - **Thông báo:** Telegram Bot API (long-polling + cron)
@@ -81,7 +81,7 @@ hussio-erp-agent/
 
 ## Pipeline dữ liệu
 
-1. **08:00 sáng, Thứ 2 → Thứ 7 (cron):** kiểm tra phiên đăng nhập Q-ERP còn hạn → `collectAll()` = scrape tồn kho (Playwright) + đọc doanh thu (Sheet) → lưu `data/snapshots/<ngày>.json` (website đọc snapshot này) → gửi báo cáo Telegram. Nếu phiên hết hạn → Telegram nhắc chạy `npm run qerp:login`. **Chủ nhật nghỉ.**
+1. **Giờ hành chính CẢ TUẦN 08:00–20:00 (cron):** cứ mỗi 2h kiểm tra phiên Q-ERP còn hạn → `collectAll()` = scrape tồn kho (Playwright) + đọc doanh thu (Sheet) → lưu `data/snapshots/<ngày>.json` (website đọc snapshot này, **near-realtime**). Doanh thu Sheet còn được đọc lại mỗi 30 phút. Báo cáo Telegram gửi 4 mốc **8/12/16/20h**. Nếu phiên hết hạn → Telegram nhắc chạy `npm run qerp:login` (gạn trùng, không lặp).
 2. **Snapshot tồn kho** gồm: SKU, tồn khả dụng/đang về, **tốc độ bán 30 ngày**, **số ngày bán còn lại**, **tuổi tồn kho**, **giá vốn**, **giá trị tồn (vốn đọng)**, và nhãn phân loại `hot | new | slow | low | normal`.
 3. **Dashboard** đọc từ `/api/data/*` (snapshot + sheet) — **không** gọi API trả phí.
 
@@ -126,10 +126,17 @@ POST   /api/erp/test/telegram         ← test gửi tin Telegram
 
 ## Cron Jobs (`scheduler.ts`)
 
-| Thời gian (giờ VN)    | Job                                                                                       |
-| --------------------- | ----------------------------------------------------------------------------------------- |
-| 08:00 **Thứ 2 → Thứ 7** | Kiểm tra phiên Q-ERP → quét tồn kho + đọc doanh thu → lưu snapshot (cập nhật website) → gửi báo cáo Telegram. Chủ nhật nghỉ. |
-| Mỗi 4 tiếng           | Cảnh báo SKU sắp hết (đọc từ snapshot đã phân loại, không gọi API)                         |
+> Khung giờ hành chính: **CẢ TUẦN (T2 → CN), 08:00–20:00** (giờ VN). Tách 2 "đồng hồ": cập nhật dữ liệu ngầm vs. báo cáo Telegram.
+
+| Thời gian (giờ VN)        | Job                                                                                          |
+| ------------------------- | -------------------------------------------------------------------------------------------- |
+| **Mỗi 2h** (8·10·12·14·16·18·20h) | Kiểm tra phiên Q-ERP → quét tồn kho + đọc doanh thu → lưu snapshot (cập nhật website ngầm). |
+| **Mỗi 30 phút** (:15 & :45, 8–20h) | Đọc doanh thu Google Sheet (nhẹ) → cập nhật website ngầm.                            |
+| **08:00 · 12:00 · 16:00 · 20:00** | Gửi báo cáo Telegram (morning / midday / afternoon / evening). 20h liệt kê đủ hàng sắp hết. |
+| **Khi quét** (mỗi nhịp)   | Cảnh báo SKU mới nguy cấp (hết hàng / còn ≤3 ngày) — gạn trùng 1 lần/mã/ngày.                |
+| **02:00 Chủ Nhật**        | Dọn snapshot cũ > 90 ngày.                                                                    |
+
+> Cảnh báo phiên Q-ERP hết hạn & quét lỗi đều **gạn trùng** (chỉ báo 1 lần tới khi hồi phục). Có khoá `collecting` chống chồng nhịp quét.
 
 ## Telegram Bot (`telegramBot.ts`)
 
@@ -141,8 +148,11 @@ POST   /api/erp/test/telegram         ← test gửi tin Telegram
 ## Environment Variables (`backend/.env`)
 
 ```
-# AI (Claude)
-ANTHROPIC_API_KEY            ← Claude API key (mua credit ở console.anthropic.com)
+# AI (đa provider — chọn qua AI_PROVIDER)
+AI_PROVIDER                  ← gemini (mặc định, FREE) | claude (cần credit)
+GEMINI_API_KEY               ← key MIỄN PHÍ tại aistudio.google.com (Get API key)
+GEMINI_MODEL                 ← gemini-2.5-flash
+ANTHROPIC_API_KEY            ← Claude API key (chỉ cần khi AI_PROVIDER=claude)
 CLAUDE_MODEL                 ← claude-sonnet-4-6
 
 # Telegram

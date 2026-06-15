@@ -20,6 +20,8 @@ qerp-profile/
 **/qerp-profile/
 backend/data/qerp-profile/
 backend/data/snapshots/
+backend/data/scrape-log.json
+backend/data/tunnel-token.txt
 backend/data/qerp-raw.json
 backend/data/qerp-auth.json
 backend/data/*.png

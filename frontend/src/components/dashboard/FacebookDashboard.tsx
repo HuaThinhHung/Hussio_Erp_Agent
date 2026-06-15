@@ -51,6 +51,11 @@ export default function FacebookDashboard({ onViewRaw }: Props) {
     } else {
       fetchData(false);
     }
+    // Realtime: làm mới mỗi 60s + khi quay lại tab
+    const iv = setInterval(() => fetchData(true), 60_000);
+    const onFocus = () => fetchData(true);
+    window.addEventListener('focus', onFocus);
+    return () => { clearInterval(iv); window.removeEventListener('focus', onFocus); };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

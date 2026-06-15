@@ -102,6 +102,36 @@ export async function generateJson(opts: {
     : generateJsonGemini(system, user, maxTokens);
 }
 
+/** Sinh đầu ra plain-text (dùng cho chat, không ép JSON) */
+export async function generateText(opts: {
+  system: string;
+  user: string;
+  maxTokens?: number;
+}): Promise<string> {
+  const { system, user, maxTokens = 4096 } = opts;
+  const provider = activeProvider();
+  logger.info(`[LLM] generateText qua provider: ${provider}`);
+  if (provider === 'claude') return generateJsonClaude(system, user, maxTokens);
+
+  // Gemini — plain text (không set responseMimeType → default text/plain)
+  const key = process.env.GEMINI_API_KEY || '';
+  if (!key) throw new Error('Chưa cấu hình GEMINI_API_KEY.');
+
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
+  const generationConfig: Record<string, unknown> = { maxOutputTokens: maxTokens, temperature: 0.8 };
+  if (/2\.5/.test(GEMINI_MODEL)) generationConfig.thinkingConfig = { thinkingBudget: 0 };
+
+  const res = await axios.post(url, {
+    system_instruction: { parts: [{ text: system }] },
+    contents: [{ role: 'user', parts: [{ text: user }] }],
+    generationConfig,
+  }, { timeout: 90_000, headers: { 'x-goog-api-key': key } });
+
+  const text = res.data?.candidates?.[0]?.content?.parts?.[0]?.text;
+  if (!text) throw new Error('Gemini không trả về nội dung.');
+  return text;
+}
+
 /** Thông tin provider hiện tại (cho /api/status) */
 export function providerInfo() {
   const provider = activeProvider();

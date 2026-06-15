@@ -12,6 +12,7 @@ import dataRoutes from './routes/data';
 import { errorHandler, notFound } from './middlewares/errorHandler';
 import { startScheduler } from './jobs/scheduler';
 import { startTelegramBot } from './lib/telegramBot';
+import { providerInfo } from './services/llmProvider';
 import { logger } from './lib/logger';
 
 const app = express();
@@ -89,7 +90,7 @@ app.get('/api/status', (_req, res) => {
   const isPlaceholder = (v: string) =>
     !v || v.includes('ĐIỀN') || v.length < 8;
 
-  const apiKey   = process.env.ANTHROPIC_API_KEY || '';
+  const ai       = providerInfo();
   const qerpKey  = process.env.QERP_PARTNER_KEY  || '';
   const qerpCode = process.env.QERP_CUSTOMER_CODE || '';
   const tgToken  = process.env.TELEGRAM_BOT_TOKEN || '';
@@ -98,7 +99,7 @@ app.get('/api/status', (_req, res) => {
   res.json({
     success: true,
     data: {
-      claude:   { ok: !isPlaceholder(apiKey),                                label: 'Claude AI (Anthropic)' },
+      claude:   { ok: ai.configured, label: ai.provider === 'claude' ? `Claude · ${ai.model}` : `Gemini (miễn phí) · ${ai.model}` },
       qerp:     { ok: !isPlaceholder(qerpKey) && !isPlaceholder(qerpCode),   label: 'Q-ERP / Glink WMS' },
       telegram: { ok: !isPlaceholder(tgToken) && !!tgChat,                   label: 'Telegram Bot' },
     },

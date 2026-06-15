@@ -53,7 +53,15 @@ export default function InventoryTab({ onAskAI, onInventoryLoaded, searchFilter,
     if (!quiet) setLoading(false);
   };
 
-  useEffect(() => { fetchStock(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
+  // Realtime: làm mới tồn kho mỗi 5 phút + khi quay lại tab (snapshot quét mỗi 2h)
+  useEffect(() => {
+    fetchStock();
+    const iv = setInterval(() => fetchStock(true), 5 * 60 * 1000);
+    const onFocus = () => fetchStock(true);
+    window.addEventListener('focus', onFocus);
+    return () => { clearInterval(iv); window.removeEventListener('focus', onFocus); };
+    /* eslint-disable-next-line react-hooks/exhaustive-deps */
+  }, []);
 
   const filtered = items.filter((it) => {
     const q = searchFilter.toLowerCase();

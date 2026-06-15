@@ -1,163 +1,192 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { DATA_TOOLS, executeTool } from '../tools/dataTools';
 import { STRATEGY_BRAIN } from './strategyBrain';
+import { activeProvider, generateText } from './llmProvider';
 import { ChatMessage } from '../types';
 import { logger } from '../lib/logger';
 
-const anthropic = new Anthropic({
-  apiKey: process.env.ANTHROPIC_API_KEY,
+const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
+
+const TODAY = () => new Date().toLocaleDateString('vi-VN', {
+  weekday: 'long', year: 'numeric', month: 'long', day: 'numeric',
 });
 
-const SYSTEM_PROMPT = `${STRATEGY_BRAIN}
+const SYSTEM_PROMPT = () => `${STRATEGY_BRAIN}
 
 === NGUỒN DỮ LIỆU ===
-Số liệu là DỮ LIỆU THẬT: tồn kho từ snapshot quét Q-ERP mỗi sáng (tốc độ bán 30N, số ngày bán còn lại, tuổi tồn, giá vốn, giá trị tồn) + doanh thu/chi phí đọc từ Google Sheet công ty. Hệ thống KHÔNG dùng API Q-ERP trả phí.
+Số liệu là DỮ LIỆU THẬT: tồn kho từ snapshot quét Q-ERP mỗi sáng (tốc độ bán 30N, số ngày bán còn lại, tuổi tồn, giá vốn, giá trị tồn) + doanh thu/chi phí đọc từ Google Sheet công ty.
 
 === CÔNG CỤ LẤY SỐ LIỆU (gọi tool tương ứng TRƯỚC khi kết luận, đừng bịa) ===
-- get_inventory_overview: Tổng quan kho — tổng SKU, giá trị tồn, vốn đọng + danh sách rút gọn bán chạy / cần nhập gấp / tồn đọng / hàng mới. Dùng khi hỏi tổng quan kho, hàng bán chạy, sắp hết, hàng ế.
-- get_sku_stock(query): Tra tồn theo mã SKU hoặc tên (khớp một phần) + tổng gộp biến thể. Dùng khi hỏi "tồn mã 428-19 còn bao nhiêu?".
-- get_purchase_advisory: Khuyến nghị NHẬP / XẢ tính bằng công thức (tốc độ bán + safety stock + lead time) + KPI vòng quay kho, vốn đọng. Dùng khi hỏi "nên nhập gì, bao nhiêu?", "mã nào nên xả?".
-- get_revenue_pl: Doanh thu tháng hiện tại theo kênh + lời/lỗ tạm tính + xu hướng nhiều tháng (so cùng kỳ 2025). Dùng khi hỏi doanh thu, kênh nào hiệu quả, biên lợi nhuận, tháng tăng/giảm.
+- get_inventory_overview: Tổng quan kho — tổng SKU, giá trị tồn, vốn đọng + danh sách bán chạy / cần nhập / tồn đọng / hàng mới.
+- get_sku_stock(query): Tra tồn theo mã SKU hoặc tên (khớp một phần).
+- get_purchase_advisory: Khuyến nghị NHẬP / XẢ tính bằng công thức + KPI vòng quay kho.
+- get_revenue_pl: Doanh thu tháng + lời/lỗ theo kênh + xu hướng nhiều tháng.
 
-Hôm nay là: ${new Date().toLocaleDateString('vi-VN', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}`;
+Hôm nay là: ${TODAY()}`;
+
+// ─── CLAUDE path — tool-use loop ────────────────────────────
+
+async function runAgentClaude(
+  userMessage: string,
+  history: ChatMessage[]
+): Promise<{ reply: string; toolsUsed: string[] }> {
+  const toolsUsed: string[] = [];
+  const messages: Anthropic.MessageParam[] = [
+    ...history.map((m) => ({ role: m.role as 'user' | 'assistant', content: m.content })),
+    { role: 'user', content: userMessage },
+  ];
+  let currentMessages = [...messages];
+
+  while (true) {
+    const response = await anthropic.messages.create({
+      model: process.env.CLAUDE_MODEL || 'claude-sonnet-4-6',
+      max_tokens: 4096,
+      system: SYSTEM_PROMPT(),
+      tools: DATA_TOOLS,
+      messages: currentMessages,
+    });
+    logger.debug(`Claude stop_reason: ${response.stop_reason}`);
+
+    if (response.stop_reason === 'end_turn') {
+      const text = response.content.find((c) => c.type === 'text');
+      return { reply: text ? text.text : 'Xin lỗi, tôi không hiểu yêu cầu này.', toolsUsed };
+    }
+    if (response.stop_reason === 'tool_use') {
+      currentMessages.push({ role: 'assistant', content: response.content });
+      const toolResults: Anthropic.ToolResultBlockParam[] = [];
+      for (const block of response.content) {
+        if (block.type === 'tool_use') {
+          logger.info(`Claude calling tool: ${block.name}`);
+          toolsUsed.push(block.name);
+          const result = await executeTool(block.name, block.input as Record<string, unknown>);
+          toolResults.push({ type: 'tool_result', tool_use_id: block.id, content: result });
+        }
+      }
+      currentMessages.push({ role: 'user', content: toolResults });
+    } else break;
+  }
+  return { reply: 'Đã xảy ra lỗi trong quá trình xử lý.', toolsUsed };
+}
+
+// ─── GEMINI path — one-shot với full context ─────────────────
+
+async function runAgentGemini(
+  userMessage: string,
+  history: ChatMessage[]
+): Promise<{ reply: string; toolsUsed: string[] }> {
+  // Gọi tất cả 4 tool upfront để lấy dữ liệu làm context
+  const toolsUsed: string[] = [];
+  const toolCtx: string[] = [];
+
+  try {
+    const inv = await executeTool('get_inventory_overview', {});
+    toolCtx.push('=== TỒN KHO ===\n' + inv);
+    toolsUsed.push('get_inventory_overview');
+  } catch { toolCtx.push('=== TỒN KHO: không lấy được ==='); }
+
+  try {
+    const rev = await executeTool('get_revenue_pl', {});
+    toolCtx.push('=== DOANH THU & LỢI NHUẬN ===\n' + rev);
+    toolsUsed.push('get_revenue_pl');
+  } catch { toolCtx.push('=== DOANH THU: không lấy được ==='); }
+
+  try {
+    const adv = await executeTool('get_purchase_advisory', {});
+    toolCtx.push('=== GỢI Ý NHẬP/XẢ ===\n' + adv);
+    toolsUsed.push('get_purchase_advisory');
+  } catch { /* optional */ }
+
+  // Nếu câu hỏi có mã sản phẩm, tra thêm
+  const skuMatch = userMessage.match(/\b(\d{3,4}(?:-\d+)?)\b/);
+  if (skuMatch) {
+    try {
+      const sku = await executeTool('get_sku_stock', { query: skuMatch[1] });
+      toolCtx.push(`=== TỒN KHO MÃ "${skuMatch[1]}" ===\n` + sku);
+      toolsUsed.push('get_sku_stock');
+    } catch { /* optional */ }
+  }
+
+  // Lịch sử chat gần nhất (tối đa 6 tin)
+  const recentHistory = history.slice(-6).map((m) =>
+    `[${m.role === 'user' ? 'Người dùng' : 'Trợ lý'}]: ${m.content}`
+  ).join('\n');
+
+  const user = [
+    toolCtx.join('\n\n'),
+    recentHistory ? `\n=== LỊCH SỬ CHAT GẦN NHẤT ===\n${recentHistory}` : '',
+    `\n=== CÂU HỎI MỚI ===\n${userMessage}`,
+  ].join('');
+
+  const reply = await generateText({ system: SYSTEM_PROMPT(), user, maxTokens: 2048 });
+  return { reply, toolsUsed };
+}
+
+// ─── Public API ───────────────────────────────────────────────
 
 export async function runAgent(
   userMessage: string,
   history: ChatMessage[] = []
 ): Promise<{ reply: string; toolsUsed: string[] }> {
-  const toolsUsed: string[] = [];
-
-  // Build message history for Claude
-  const messages: Anthropic.MessageParam[] = [
-    ...history.map((m) => ({
-      role: m.role as 'user' | 'assistant',
-      content: m.content,
-    })),
-    { role: 'user', content: userMessage },
-  ];
-
-  let currentMessages = [...messages];
-
-  // Agentic loop — keeps going until Claude stops using tools
-  while (true) {
-    const response = await anthropic.messages.create({
-      model: process.env.CLAUDE_MODEL || 'claude-sonnet-4-6',
-      max_tokens: 4096,
-      system: SYSTEM_PROMPT,
-      tools: DATA_TOOLS,
-      messages: currentMessages,
-    });
-
-    logger.debug(`Claude response stop_reason: ${response.stop_reason}`);
-
-    // If Claude is done (no more tool calls)
-    if (response.stop_reason === 'end_turn') {
-      const textContent = response.content.find((c) => c.type === 'text');
-      const reply = textContent ? textContent.text : 'Xin lỗi, tôi không hiểu yêu cầu này.';
-      return { reply, toolsUsed };
-    }
-
-    // Process tool calls
-    if (response.stop_reason === 'tool_use') {
-      const assistantMessage: Anthropic.MessageParam = {
-        role: 'assistant',
-        content: response.content,
-      };
-      currentMessages.push(assistantMessage);
-
-      const toolResults: Anthropic.ToolResultBlockParam[] = [];
-
-      for (const block of response.content) {
-        if (block.type === 'tool_use') {
-          logger.info(`Claude calling tool: ${block.name}`);
-          toolsUsed.push(block.name);
-
-          const toolResult = await executeTool(
-            block.name,
-            block.input as Record<string, unknown>
-          );
-
-          toolResults.push({
-            type: 'tool_result',
-            tool_use_id: block.id,
-            content: toolResult,
-          });
-        }
-      }
-
-      // Feed tool results back to Claude
-      currentMessages.push({
-        role: 'user',
-        content: toolResults,
-      });
-    } else {
-      // Unexpected stop reason
-      break;
-    }
-  }
-
-  return { reply: 'Đã xảy ra lỗi trong quá trình xử lý.', toolsUsed };
+  if (activeProvider() === 'gemini') return runAgentGemini(userMessage, history);
+  return runAgentClaude(userMessage, history);
 }
 
-// Streaming version for real-time responses
+// Streaming — Claude dùng real streaming, Gemini fake-stream (word-by-word)
 export async function* runAgentStream(
   userMessage: string,
   history: ChatMessage[] = []
 ): AsyncGenerator<{ type: 'text' | 'tool_start' | 'tool_end' | 'done'; data: string }> {
+  if (activeProvider() === 'gemini') {
+    // Gemini: gọi one-shot rồi fake-stream
+    yield { type: 'tool_start', data: 'get_inventory_overview' };
+    const { reply } = await runAgentGemini(userMessage, history);
+    yield { type: 'tool_end', data: 'get_data' };
+    for (const word of reply.split(' ')) {
+      yield { type: 'text', data: word + ' ' };
+      await new Promise((r) => setTimeout(r, 18));
+    }
+    yield { type: 'done', data: '' };
+    return;
+  }
+
+  // Claude: tool-use loop + stream cuối
   const messages: Anthropic.MessageParam[] = [
-    ...history.map((m) => ({
-      role: m.role as 'user' | 'assistant',
-      content: m.content,
-    })),
+    ...history.map((m) => ({ role: m.role as 'user' | 'assistant', content: m.content })),
     { role: 'user', content: userMessage },
   ];
-
   let currentMessages = [...messages];
 
   while (true) {
-    // Use non-streaming for tool loop, streaming only for final response
     const response = await anthropic.messages.create({
       model: process.env.CLAUDE_MODEL || 'claude-sonnet-4-6',
       max_tokens: 4096,
-      system: SYSTEM_PROMPT,
+      system: SYSTEM_PROMPT(),
       tools: DATA_TOOLS,
       messages: currentMessages,
     });
 
     if (response.stop_reason === 'end_turn') {
-      const textContent = response.content.find((c) => c.type === 'text');
-      const text = textContent ? textContent.text : '';
-
-      // Stream text word by word for UX
-      const words = text.split(' ');
-      for (const word of words) {
-        yield { type: 'text', data: word + ' ' };
+      const text = response.content.find((c) => c.type === 'text');
+      const words = (text?.text ?? '').split(' ');
+      for (const w of words) {
+        yield { type: 'text', data: w + ' ' };
         await new Promise((r) => setTimeout(r, 20));
       }
       yield { type: 'done', data: '' };
       break;
     }
-
     if (response.stop_reason === 'tool_use') {
       currentMessages.push({ role: 'assistant', content: response.content });
       const toolResults: Anthropic.ToolResultBlockParam[] = [];
-
       for (const block of response.content) {
         if (block.type === 'tool_use') {
           yield { type: 'tool_start', data: block.name };
           const result = await executeTool(block.name, block.input as Record<string, unknown>);
           yield { type: 'tool_end', data: block.name };
-          toolResults.push({
-            type: 'tool_result',
-            tool_use_id: block.id,
-            content: result,
-          });
+          toolResults.push({ type: 'tool_result', tool_use_id: block.id, content: result });
         }
       }
-
       currentMessages.push({ role: 'user', content: toolResults });
-    } else {
-      break;
-    }
+    } else break;
   }
 }

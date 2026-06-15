@@ -1,34 +1,59 @@
 /**
  * ============================================================
- * Scheduler — Báo cáo Telegram 3 khung giờ cố định
+ * Scheduler — Cập nhật dữ liệu giờ hành chính + báo cáo Telegram
  * ============================================================
- * Lịch gửi (giờ Việt Nam, Thứ 2 → Thứ 7):
+ * Khung giờ hành chính: CẢ TUẦN (T2 → CN), 08:00 → 20:00 (giờ VN).
  *
- *  ☀️  08:00 — Báo cáo đầu ngày
- *              Quét Q-ERP mới nhất → cập nhật website → gửi báo cáo đầy đủ
+ *  🔄 CẬP NHẬT DỮ LIỆU (ngầm — KHÔNG gửi Telegram):
+ *      • Tồn kho Q-ERP : quét lại mỗi 2 giờ  → 8·10·12·14·16·18·20h
+ *      • Doanh thu Sheet: đọc lại mỗi 30 phút → :15 và :45 mỗi giờ
+ *      → Dashboard luôn "tươi", không cần bấm "Quét ngay".
  *
- *  🌤️  12:00 — Cập nhật giữa ngày
- *              Đọc doanh thu live từ Google Sheet → gửi tóm tắt nhanh
+ *  📣 BÁO CÁO TELEGRAM (4 mốc/ngày — gọn, không spam):
+ *      ☀️  08:00 — Báo cáo đầu ngày
+ *      🌤️  12:00 — Cập nhật giữa ngày
+ *      🌇  16:00 — Cập nhật buổi chiều
+ *      🌙  20:00 — Tổng kết cuối ngày (liệt kê đầy đủ hàng sắp hết)
  *
- *  🌙  17:00 — Tổng kết cuối ngày
- *              Snapshot mới nhất → gửi báo cáo + danh sách đầy đủ hàng sắp hết
+ *  🚨 CẢNH BÁO SKU sắp hết: bắn ngay khi phát hiện mã MỚI nguy cấp
+ *      (gạn trùng trong ngày — mỗi mã chỉ báo 1 lần/ngày, không lặp).
  *
- * Chủ nhật: nghỉ, không gửi.
+ *  🗑️  02:00 Chủ Nhật — dọn snapshot cũ > 90 ngày.
+ *
+ * Cảnh báo phiên Q-ERP hết hạn / quét lỗi đều ĐƯỢC GẠN TRÙNG:
+ * chỉ báo 1 lần cho tới khi tình trạng hồi phục → tránh dội tin.
  * ============================================================
  */
 import cron from 'node-cron';
 import axios from 'axios';
-import { sendDirectReport } from '../lib/telegramBot';
+import { sendDirectReport, ReportSession } from '../lib/telegramBot';
 import { collectAll, collectRevenue } from '../services/collectService';
 import { validateCookieHealth } from '../lib/qerpScraper';
-import { cleanOldSnapshots } from '../services/storageService';
+import {
+  cleanOldSnapshots,
+  getLatestInventorySnapshot,
+  InventoryItem,
+} from '../services/storageService';
 import { logger } from '../lib/logger';
+
+const TZ = 'Asia/Ho_Chi_Minh';
 
 const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN;
 const TELEGRAM_CHAT_IDS  = (process.env.TELEGRAM_CHAT_ID || '')
   .split(',').map((s) => s.trim()).filter(Boolean);
 
-async function sendAlert(message: string) {
+// ─── Trạng thái runtime (chống chồng nhịp + gạn trùng cảnh báo) ──
+let collecting       = false;   // khoá: đang thu thập → bỏ qua nhịp mới
+let sessionAlerted   = false;   // đã báo "phiên Q-ERP hết hạn" → chờ hồi phục mới báo lại
+let scrapeErrAlerted = false;   // đã báo "quét lỗi" → chờ quét lại OK mới báo lại
+const alertedSkus    = new Set<string>(); // SKU đã cảnh báo trong ngày (gạn trùng)
+let alertDate        = '';      // ngày của alertedSkus (đổi ngày → reset)
+
+function vnDate(): string {
+  return new Date().toLocaleDateString('en-CA', { timeZone: TZ });
+}
+
+async function sendAlert(message: string): Promise<void> {
   if (!TELEGRAM_BOT_TOKEN || TELEGRAM_CHAT_IDS.length === 0) return;
   for (const chatId of TELEGRAM_CHAT_IDS) {
     try {
@@ -43,94 +68,135 @@ async function sendAlert(message: string) {
   }
 }
 
-// ════════════════════════════════════════════════════════════
-// ☀️  JOB 1 — 08:00  Báo cáo đầu ngày  (Thứ 2 → Thứ 7)
-//   Quét Q-ERP + đọc Sheet → lưu snapshot → gửi báo cáo
-// ════════════════════════════════════════════════════════════
-cron.schedule('0 8 * * 1-6', async () => {
-  logger.info('[Cron 08:00] ☀️ Báo cáo đầu ngày — bắt đầu quét Q-ERP...');
+/**
+ * Cảnh báo SKU nguy cấp (hết hàng / còn ≤ 3 ngày bán) — chỉ bắn cho mã
+ * MỚI rơi vào nguy cấp trong ngày, gạn trùng để không dội tin mỗi 2h.
+ */
+async function checkAndAlertLowStock(): Promise<void> {
+  const snap  = await getLatestInventorySnapshot();
+  const items = snap?.inventory?.items ?? [];
+  if (!items.length) return;
+
+  // Sang ngày mới → reset danh sách đã cảnh báo
+  const today = vnDate();
+  if (today !== alertDate) { alertedSkus.clear(); alertDate = today; }
+
+  const critical = items.filter(
+    (i: InventoryItem) => i.tag === 'low' && (i.availableQty <= 0 || (i.daysLeft ?? 999) <= 3)
+  );
+  const fresh = critical.filter((i) => !alertedSkus.has(i.productCode));
+  if (!fresh.length) return;
+
+  fresh.forEach((i) => alertedSkus.add(i.productCode));
+  fresh.sort((a, b) => (a.daysLeft ?? 0) - (b.daysLeft ?? 0));
+
+  const lines: string[] = [`🚨 *SKU SẮP HẾT — CẦN NHẬP GẤP* (${fresh.length} mã mới)`, ``];
+  fresh.slice(0, 12).forEach((i) => {
+    const urgency = i.availableQty <= 0 ? '🔴 HẾT' : (i.daysLeft ?? 0) <= 3 ? '🟠' : '🟡';
+    const days    = i.daysLeft && i.daysLeft < 999 ? ` · còn ~${Math.round(i.daysLeft)}N` : '';
+    lines.push(`${urgency} \`${i.productCode}\` — còn *${i.availableQty}* cái${days}`);
+  });
+  if (fresh.length > 12) lines.push(`_...và ${fresh.length - 12} mã khác_`);
+  await sendAlert(lines.join('\n'));
+  logger.info(`[Sync] 🚨 Đã cảnh báo ${fresh.length} SKU nguy cấp mới.`);
+}
+
+/**
+ * Một nhịp cập nhật: kiểm tra phiên → quét Q-ERP + đọc Sheet → cảnh báo SKU.
+ * Nếu là mốc báo cáo (report=true) thì gửi luôn báo cáo Telegram tương ứng.
+ */
+async function runSync(report: boolean, session?: ReportSession): Promise<void> {
+  if (collecting) {
+    logger.warn('[Sync] Bỏ qua nhịp này — lần thu thập trước chưa xong.');
+    return;
+  }
+  collecting = true;
+  const label = session ?? 'refresh';
   try {
-    // Kiểm tra phiên Q-ERP
+    // 1) Phiên Q-ERP còn hạn?
     const health = await validateCookieHealth();
     if (!health.valid) {
-      await sendAlert(
-        `🔔 *[CẢNH BÁO PHIÊN Q-ERP — 8h]*\n\nPhiên đăng nhập hết hạn, không quét được.\n` +
-        `Chi tiết: _${health.error}_\n\n👉 Bấm *"Đăng nhập Q-ERP"* trên web hoặc chạy \`npm run qerp:login\`.`
-      );
-      logger.error(`[Cron 08:00] Phiên Q-ERP hết hạn: ${health.error}`);
-      // Vẫn gửi báo cáo từ snapshot cũ
-      await sendDirectReport('morning').catch(() => {});
+      if (!sessionAlerted) {
+        await sendAlert(
+          `🔔 *[PHIÊN Q-ERP HẾT HẠN]*\n\nKhông quét được tồn kho.\nChi tiết: _${health.error}_\n\n` +
+          `👉 Bấm *"Đăng nhập Q-ERP"* trên web hoặc chạy \`npm run qerp:login\`.\n` +
+          `_(Sẽ không lặp lại cảnh báo này cho tới khi phiên hoạt động lại.)_`
+        );
+        sessionAlerted = true;
+      }
+      logger.error(`[Sync ${label}] Phiên Q-ERP hết hạn: ${health.error}`);
+      // Vẫn gửi báo cáo từ snapshot cũ nếu đây là mốc báo cáo
+      if (report && session) await sendDirectReport(session).catch(() => {});
       return;
     }
-
-    // Quét + đọc Sheet → lưu snapshot
-    const { errors } = await collectAll();
-    if (errors.length) {
-      const scraperFailed = errors.some((e) => /tồn kho|scrape|lỗi/i.test(e));
-      if (scraperFailed) {
-        await sendAlert(
-          `⚠️ *[CẢNH BÁO QUÉT 8h]*\n${errors.map((e) => `- ${e}`).join('\n')}\n\n` +
-          `_Báo cáo dùng dữ liệu snapshot gần nhất._`
-        );
-      }
+    if (sessionAlerted) {            // vừa hồi phục → báo 1 lần rồi tắt cờ
+      sessionAlerted = false;
+      await sendAlert('✅ *Phiên Q-ERP đã hoạt động trở lại* — tiếp tục quét bình thường.').catch(() => {});
     }
 
-    // Gửi báo cáo đầu ngày
-    await sendDirectReport('morning');
-    logger.info('[Cron 08:00] ✅ Đã gửi báo cáo đầu ngày.');
+    // 2) Quét tồn kho + đọc doanh thu → lưu snapshot
+    const { errors } = await collectAll();
+    const scraperFailed = errors.some((e) => /tồn kho|scrape|lỗi/i.test(e));
+    if (scraperFailed && !scrapeErrAlerted) {
+      await sendAlert(
+        `⚠️ *[QUÉT TỒN KHO LỖI]*\n${errors.map((e) => `- ${e}`).join('\n')}\n\n` +
+        `_Web tạm dùng snapshot gần nhất._`
+      );
+      scrapeErrAlerted = true;
+    } else if (!scraperFailed) {
+      scrapeErrAlerted = false;
+    }
+
+    // 3) Cảnh báo SKU nguy cấp mới (gạn trùng)
+    await checkAndAlertLowStock();
+
+    // 4) Gửi báo cáo nếu là mốc báo cáo
+    if (report && session) {
+      await sendDirectReport(session);
+      logger.info(`[Sync] ✅ Đã gửi báo cáo "${session}".`);
+    } else {
+      logger.info('[Sync] ✅ Cập nhật dữ liệu ngầm xong (không gửi Telegram).');
+    }
   } catch (error) {
     const msg = error instanceof Error ? error.message : 'Lỗi không xác định';
-    logger.error('[Cron 08:00] Lỗi:', error);
-    await sendAlert(`❌ *[LỖI HỆ THỐNG 8h]*\n\`${msg}\``);
+    logger.error(`[Sync ${label}] Lỗi:`, error);
+    await sendAlert(`❌ *[LỖI HỆ THỐNG khi cập nhật]*\n\`${msg}\``).catch(() => {});
+  } finally {
+    collecting = false;
   }
-}, { timezone: 'Asia/Ho_Chi_Minh' });
+}
 
-// ════════════════════════════════════════════════════════════
-// 🌤️  JOB 2 — 12:00  Cập nhật giữa ngày  (Thứ 2 → Thứ 7)
-//   Đọc doanh thu live từ Google Sheet → gửi báo cáo giữa ngày
-// ════════════════════════════════════════════════════════════
-cron.schedule('0 12 * * 1-6', async () => {
-  logger.info('[Cron 12:00] 🌤️ Cập nhật giữa ngày...');
+/** Đọc doanh thu Sheet ngầm (nhẹ) — bỏ qua nếu đang có nhịp quét để khỏi ghi đè snapshot. */
+async function runRevenuePoll(): Promise<void> {
+  if (collecting) return;
+  collecting = true;
   try {
-    // Chỉ đọc doanh thu mới từ Sheet (không quét Q-ERP — tốn thời gian)
-    await collectRevenue().catch((e) => {
-      logger.warn(`[Cron 12:00] Đọc Sheet lỗi: ${(e as Error).message}`);
-    });
-
-    await sendDirectReport('midday');
-    logger.info('[Cron 12:00] ✅ Đã gửi cập nhật giữa ngày.');
-  } catch (error) {
-    const msg = error instanceof Error ? error.message : 'Lỗi không xác định';
-    logger.error('[Cron 12:00] Lỗi:', error);
-    await sendAlert(`❌ *[LỖI HỆ THỐNG 12h]*\n\`${msg}\``);
+    await collectRevenue();
+    logger.info('[Sync] 💰 Cập nhật doanh thu (Sheet) ngầm xong.');
+  } catch (e) {
+    logger.warn(`[Sync] Đọc Sheet (poll) lỗi: ${(e as Error).message}`);
+  } finally {
+    collecting = false;
   }
-}, { timezone: 'Asia/Ho_Chi_Minh' });
+}
 
 // ════════════════════════════════════════════════════════════
-// 🌙  JOB 3 — 17:00  Tổng kết cuối ngày  (Thứ 2 → Thứ 7)
-//   Snapshot mới nhất → gửi báo cáo đầy đủ + danh sách hàng nguy cấp
+// Đăng ký cron — cả tuần (T2 → CN), giờ VN
 // ════════════════════════════════════════════════════════════
-cron.schedule('0 17 * * 1-6', async () => {
-  logger.info('[Cron 17:00] 🌙 Tổng kết cuối ngày...');
-  try {
-    // Đọc doanh thu mới nhất từ Sheet trước khi tổng kết
-    await collectRevenue().catch((e) => {
-      logger.warn(`[Cron 17:00] Đọc Sheet lỗi: ${(e as Error).message}`);
-    });
 
-    // Gửi báo cáo tổng kết (evening session — hiện đủ hàng sắp hết)
-    await sendDirectReport('evening');
-    logger.info('[Cron 17:00] ✅ Đã gửi tổng kết cuối ngày.');
-  } catch (error) {
-    const msg = error instanceof Error ? error.message : 'Lỗi không xác định';
-    logger.error('[Cron 17:00] Lỗi:', error);
-    await sendAlert(`❌ *[LỖI HỆ THỐNG 17h]*\n\`${msg}\``);
-  }
-}, { timezone: 'Asia/Ho_Chi_Minh' });
+// 📣 Quét + BÁO CÁO tại 4 mốc 8 / 12 / 16 / 20h
+cron.schedule('0 8 * * *',  () => runSync(true, 'morning'),   { timezone: TZ });
+cron.schedule('0 12 * * *', () => runSync(true, 'midday'),    { timezone: TZ });
+cron.schedule('0 16 * * *', () => runSync(true, 'afternoon'), { timezone: TZ });
+cron.schedule('0 20 * * *', () => runSync(true, 'evening'),   { timezone: TZ });
 
-// ════════════════════════════════════════════════════════════
-// 🗑️  JOB 4 — 02:00 Chủ Nhật  Dọn snapshot cũ > 90 ngày
-// ════════════════════════════════════════════════════════════
+// 🔄 Quét NGẦM xen giữa (10 / 14 / 18h) — chỉ cập nhật web, không gửi Telegram
+cron.schedule('0 10,14,18 * * *', () => runSync(false), { timezone: TZ });
+
+// 💰 Doanh thu Sheet ngầm mỗi 30 phút (:15 & :45) trong 08–20h — lệch nhịp quét để không đụng
+cron.schedule('15,45 8-20 * * *', () => runRevenuePoll(), { timezone: TZ });
+
+// 🗑️ Dọn snapshot cũ > 90 ngày — 02:00 Chủ Nhật
 cron.schedule('0 2 * * 0', async () => {
   logger.info('[Cron Cleanup] 🗑️ Dọn snapshot cũ hơn 90 ngày...');
   try {
@@ -139,13 +205,14 @@ cron.schedule('0 2 * * 0', async () => {
   } catch (error) {
     logger.error('[Cron Cleanup] Lỗi:', error);
   }
-}, { timezone: 'Asia/Ho_Chi_Minh' });
+}, { timezone: TZ });
 
 // ─── Export ──────────────────────────────────────────────────
-export function startScheduler() {
-  logger.info('✅ Scheduler khởi động — 3 khung giờ báo cáo (T2→T7):');
-  logger.info('   ☀️  08:00 — Báo cáo đầu ngày   (quét Q-ERP + Sheet → full report)');
-  logger.info('   🌤️  12:00 — Cập nhật giữa ngày  (đọc Sheet → full report)');
-  logger.info('   🌙  17:00 — Tổng kết cuối ngày   (Sheet + kho → full report + hàng nguy cấp đủ)');
-  logger.info('   🗑️  02:00 Chủ Nhật — Dọn snapshot cũ > 90 ngày');
+export function startScheduler(): void {
+  logger.info('✅ Scheduler khởi động — giờ hành chính CẢ TUẦN 08:00–20:00 (giờ VN):');
+  logger.info('   🔄 Quét tồn kho mỗi 2h (8·10·12·14·16·18·20h) — cập nhật web ngầm');
+  logger.info('   💰 Đọc doanh thu Sheet mỗi 30 phút (:15 & :45) — cập nhật web ngầm');
+  logger.info('   📣 Báo cáo Telegram: ☀️08:00 · 🌤️12:00 · 🌇16:00 · 🌙20:00');
+  logger.info('   🚨 Cảnh báo SKU sắp hết: bắn ngay khi có mã mới nguy cấp (gạn trùng/ngày)');
+  logger.info('   🗑️ 02:00 Chủ Nhật — dọn snapshot cũ > 90 ngày');
 }
