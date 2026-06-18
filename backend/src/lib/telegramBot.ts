@@ -65,6 +65,26 @@ const SESSION_HEADER: Record<ReportSession, string> = {
   manual:    '📊 *BÁO CÁO HUSSIO*',
 };
 
+/** Tên gọn cho 1 SKU (bỏ ký tự dễ vỡ Markdown, cắt nếu quá dài) */
+function skuLabel(i: any): string {
+  let name = String(i?.productName || '').replace(/[*_`\[\]]/g, '').trim();
+  if (!name) name = [i?.color, i?.size].filter(Boolean).join(' ');
+  if (name.length > 36) name = name.slice(0, 35) + '…';
+  return name;
+}
+
+/** Cắt text dài thành nhiều tin ≤ limit ký tự, cắt ở ranh giới dòng (Telegram giới hạn 4096) */
+function splitForTelegram(text: string, limit = 3900): string[] {
+  const out: string[] = [];
+  let cur = '';
+  for (const ln of text.split('\n')) {
+    if (cur && cur.length + ln.length + 1 > limit) { out.push(cur); cur = ''; }
+    cur += (cur ? '\n' : '') + ln;
+  }
+  if (cur) out.push(cur);
+  return out.length ? out : [text];
+}
+
 async function buildDirectReport(session: ReportSession = 'manual'): Promise<string> {
   const today    = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' });
   const time     = new Date().toLocaleTimeString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit' });
@@ -85,6 +105,7 @@ async function buildDirectReport(session: ReportSession = 'manual'): Promise<str
     lines.push(`   • Shopee: ${fmtShort(rev.byChannel.shopee)}`);
     lines.push(`   • TikTok: ${fmtShort(rev.byChannel.tiktok)}`);
     lines.push(`   • Website: ${fmtShort(rev.byChannel.web)}`);
+    lines.push(`   • Sỉ: ${fmtShort(rev.byChannel.somi ?? 0)}`);
   } catch {
     lines.push(`💰 *Doanh thu:* _Lỗi đọc Google Sheet_`);
   }
@@ -117,23 +138,32 @@ async function buildDirectReport(session: ReportSession = 'manual'): Promise<str
       lines.push(`   • 💸 Vốn đọng: ${fmtShort(inv.deadStockValue)} (${deadPct}%)`);
       lines.push(`   • ${icon} Sắp hết: *${inv.lowStockCount} SKU*`);
 
-      // Cuối ngày (17h): liệt kê đầy đủ SKU nguy cấp, tối đa 8
-      // Giữa ngày / sáng: chỉ top 3
-      const maxLow = session === 'evening' ? 8 : 3;
+      // ── CẦN NHẬP GẤP: liệt kê ĐẦY ĐỦ tất cả SKU sắp hết (kèm tên) ──
       const low = (inv.items ?? [])
         .filter((i) => i.tag === 'low')
-        .sort((a, b) => (a.daysLeft ?? 0) - (b.daysLeft ?? 0))
-        .slice(0, maxLow);
+        .sort((a, b) => (a.availableQty - b.availableQty) || ((a.daysLeft ?? 0) - (b.daysLeft ?? 0)));
       if (low.length) {
-        lines.push(`   🛒 *Cần nhập gấp:*`);
+        lines.push(``);
+        lines.push(`🛒 *CẦN NHẬP GẤP — ${low.length} mã:*`);
         low.forEach((i) => {
           const urgency = i.availableQty <= 0 ? '🔴' : (i.daysLeft ?? 0) <= 3 ? '🟠' : '🟡';
-          const days    = i.daysLeft && i.daysLeft < 999 ? ` ·còn ~${Math.round(i.daysLeft)}N` : '';
-          lines.push(`      ${urgency} \`${i.productCode}\` — còn *${i.availableQty}* cái${days}`);
+          const days    = i.daysLeft && i.daysLeft < 999 ? ` ·~${Math.round(i.daysLeft)}N` : '';
+          lines.push(`${urgency} \`${i.productCode}\` ${skuLabel(i)} — còn *${i.availableQty}*${days}`);
         });
-        if (inv.lowStockCount > maxLow) {
-          lines.push(`      _...và ${inv.lowStockCount - maxLow} SKU khác_`);
-        }
+      }
+
+      // ── HÀNG ĐỘNG nên xả: top theo vốn đọng ──
+      const dead = (inv.items ?? [])
+        .filter((i) => i.tag === 'slow')
+        .sort((a, b) => (b.stockValue ?? 0) - (a.stockValue ?? 0))
+        .slice(0, 20);
+      if (dead.length) {
+        lines.push(``);
+        lines.push(`🧊 *HÀNG ĐỘNG NÊN XẢ — top ${dead.length} theo vốn:*`);
+        dead.forEach((i) => {
+          const age = i.ageDays ? ` ·${i.ageDays}N tồn` : '';
+          lines.push(`• \`${i.productCode}\` ${skuLabel(i)} — *${i.availableQty}* cái · ${fmtShort(i.stockValue ?? 0)}${age}`);
+        });
       }
     } else {
       lines.push(`📦 *Tồn kho:* _Chưa có dữ liệu — quét Q-ERP trước_`);
@@ -186,7 +216,7 @@ async function buildChannelReport(channel: ChannelKey): Promise<string> {
 
   try {
     const rev   = await fetchRevenue();
-    const total = rev.byChannel.facebook + rev.byChannel.shopee + rev.byChannel.tiktok + rev.byChannel.web;
+    const total = rev.byChannel.facebook + rev.byChannel.shopee + rev.byChannel.tiktok + rev.byChannel.web + (rev.byChannel.somi || 0);
     const val   = rev.byChannel[channel] ?? 0;
     const share = total > 0 ? Math.round((val / total) * 1000) / 10 : 0;
     lines.push(`💰 *Doanh thu:* ${fmtShort(val)}`);
@@ -480,12 +510,18 @@ export function stopTelegramBot(): void {
 export async function sendDirectReport(session: ReportSession = 'manual'): Promise<void> {
   if (!TOKEN || AUTH_CHAT_IDS.length === 0) return;
   const report = await buildDirectReport(session);
+  const parts  = splitForTelegram(report);
   for (const chatId of AUTH_CHAT_IDS) {
-    await axios.post(`${TELEGRAM_API}/sendMessage`, {
-      chat_id:     chatId,
-      text:        report,
-      parse_mode:  'Markdown',
-      reply_markup: REPORT_KEYBOARD,
-    }, { timeout: 10_000 }).catch((e) => logger.warn(`[Telegram] Gửi báo cáo tới ${chatId} lỗi: ${(e as Error).message}`));
+    for (let p = 0; p < parts.length; p++) {
+      const payload: Record<string, unknown> = {
+        chat_id:    chatId,
+        text:       parts[p],
+        parse_mode: 'Markdown',
+      };
+      if (p === parts.length - 1) payload.reply_markup = REPORT_KEYBOARD; // nút gắn ở tin cuối
+      await axios.post(`${TELEGRAM_API}/sendMessage`, payload, { timeout: 10_000 })
+        .catch(() => axios.post(`${TELEGRAM_API}/sendMessage`, { ...payload, parse_mode: undefined }, { timeout: 10_000 })
+          .catch((e) => logger.warn(`[Telegram] Gửi báo cáo tới ${chatId} lỗi: ${(e as Error).message}`)));
+    }
   }
 }

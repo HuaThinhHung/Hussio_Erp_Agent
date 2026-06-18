@@ -173,12 +173,18 @@ export async function fetchRevenue(opts: { gid?: string; sheetName?: string; mon
   const gid = opts.gid || (opts.sheetName ? undefined : currentRevenueGid());
   const grid = await fetchSheetCsv({ gid, sheetName: opts.sheetName });
 
-  const { targetGMV, actualGMV } = extractTargetActual(grid);
-  const pct = firstPercent(grid);
-  const pctTarget = pct ?? (targetGMV > 0 ? Math.round((actualGMV / targetGMV) * 1000) / 10 : 0);
+  const { targetGMV, actualGMV: actualOverview } = extractTargetActual(grid);
 
   // Doanh thu theo kênh + theo ngày (header kênh là ô gộp → đọc theo vị trí cột)
   const { byChannel, daily } = extractChannelsAndDaily(grid);
+
+  // Tổng doanh thu PHẢI gồm ĐỦ mọi kênh, kể cả Sỉ (somi).
+  // Ô "actual" ở vùng tổng quan đôi khi chỉ cộng 4 kênh (bỏ Sỉ) → ưu tiên tổng các kênh nếu lớn hơn.
+  const channelSum =
+    (byChannel.facebook || 0) + (byChannel.shopee || 0) +
+    (byChannel.tiktok || 0) + (byChannel.web || 0) + (byChannel.somi || 0);
+  const actualGMV = Math.max(actualOverview, channelSum);
+  const pctTarget = targetGMV > 0 ? Math.round((actualGMV / targetGMV) * 1000) / 10 : 0;
 
   return {
     month:     opts.month || opts.sheetName || currentMonthLabel(),
@@ -228,7 +234,8 @@ function extractChannelsAndDaily(grid: string[][]): {
     byChannel.somi!    += parseVndNumber(grid[r][somi]);
     daily.push({
       day,
-      actual: parseVndNumber(grid[r][tongRealtime]),
+      // Cột "tổng ngày" của sheet KHÔNG gồm Sỉ → cộng thêm cột Sỉ để khớp tổng 5 kênh
+      actual: parseVndNumber(grid[r][tongRealtime]) + parseVndNumber(grid[r][somi]),
       target: parseVndNumber(grid[r][tongTarget]) || undefined,
     });
   }

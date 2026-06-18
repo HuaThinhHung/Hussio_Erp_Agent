@@ -16,16 +16,12 @@ build/
 **/*.tsbuildinfo
 
 # Scraper browser profiles, temp data, and downloaded sessions
+# Toàn bộ backend/data/ là dữ liệu runtime (profile Chrome, cookies, phiên đăng nhập,
+# snapshot, token) — KHÔNG đẩy lên git để tránh lộ secret.
 qerp-profile/
 **/qerp-profile/
-backend/data/qerp-profile/
-backend/data/snapshots/
-backend/data/scrape-log.json
-backend/data/tunnel-token.txt
-backend/data/qerp-raw.json
-backend/data/qerp-auth.json
-backend/data/*.png
-backend/data/qerp-debug.png
+**/qerp-profile*/
+backend/data/
 
 # Local env files (contain keys/passwords)
 .env

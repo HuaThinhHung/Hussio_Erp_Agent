@@ -33,6 +33,7 @@ const CHANNELS = [
   { key: 'shopee'   as const, label: 'Shopee',   dot: 'bg-orange-500' },
   { key: 'tiktok'   as const, label: 'TikTok',   dot: 'bg-rose-500' },
   { key: 'web'      as const, label: 'Website',  dot: 'bg-navy-500' },
+  { key: 'somi'     as const, label: 'Sỉ',       dot: 'bg-emerald-500' },
 ];
 
 export default function DashboardTab({ onAskAI, onSwitchTab }: DashboardTabProps) {
@@ -109,7 +110,7 @@ export default function DashboardTab({ onAskAI, onSwitchTab }: DashboardTabProps
   };
 
   const totalChannel = revenue
-    ? revenue.byChannel.facebook + revenue.byChannel.shopee + revenue.byChannel.tiktok + revenue.byChannel.web
+    ? revenue.byChannel.facebook + revenue.byChannel.shopee + revenue.byChannel.tiktok + revenue.byChannel.web + (revenue.byChannel.somi ?? 0)
     : 0;
   const remaining = revenue ? Math.max(revenue.targetGMV - revenue.actualGMV, 0) : 0;
 
@@ -261,12 +262,6 @@ export default function DashboardTab({ onAskAI, onSwitchTab }: DashboardTabProps
                   </div>
                 );
               })}
-              {!!revenue.byChannel.somi && (
-                <div className="mt-3 pt-3 border-t border-line flex justify-between items-center">
-                  <span className="text-xs text-navy-500">Trong đó · Sơ mi</span>
-                  <span className="text-xs font-bold text-navy-800">{vndShort(revenue.byChannel.somi)} đ</span>
-                </div>
-              )}
             </div>
           ) : (
             <div className="flex-1 flex items-center justify-center text-navy-600 text-xs text-center">Chưa lấy được doanh thu.<br />Bấm "Quét ngay".</div>
