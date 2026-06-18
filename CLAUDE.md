@@ -113,6 +113,7 @@ hussio-erp-agent/
 
 ```
 GET    /health
+GET    /api/docs                      ← Swagger UI (interactive API) · /api/openapi.json (spec thô) — công khai
 GET    /api/status                    ← cờ cấu hình Claude / Q-ERP / Telegram (không cần auth)
 GET    /api/auth/check                ← kiểm tra mã truy cập (cổng web)
 POST   /api/chat                      ← chat (Claude tool-use)

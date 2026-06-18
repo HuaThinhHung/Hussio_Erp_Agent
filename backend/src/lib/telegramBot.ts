@@ -10,7 +10,7 @@ import { logger } from './logger';
 function fmtShort(n: number): string {
   if (!n) return '0đ';
   if (n >= 1e9) return (n / 1e9).toFixed(2).replace(/\.?0+$/, '') + ' tỷ';
-  if (n >= 1e6) return Math.round(n / 1e6).toLocaleString('vi-VN') + ' tr';
+  if (n >= 1e6) return (n / 1e6).toFixed(1).replace(/\.0$/, '') + ' tr';
   return n.toLocaleString('vi-VN') + 'đ';
 }
 
@@ -90,89 +90,86 @@ async function buildDirectReport(session: ReportSession = 'manual'): Promise<str
   const time     = new Date().toLocaleTimeString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit' });
   const monthNum = parseInt(today.split('-')[1], 10);
 
-  const lines: string[] = [
-    `${SESSION_HEADER[session]} — ${today} (${time})`,
-    ``,
-  ];
+  // Lấy 3 nguồn SONG SONG — lỗi nguồn nào thì bỏ khối đó, không chặn cả báo cáo
+  const [revR, plR, snapR] = await Promise.allSettled([
+    fetchRevenue(),
+    computeProfitLoss({ monthNum }),
+    getLatestInventorySnapshot(),
+  ]);
+  const rev  = revR.status  === 'fulfilled' ? revR.value : null;
+  const pl   = plR.status   === 'fulfilled' ? plR.value  : null;
+  const snap = snapR.status === 'fulfilled' ? snapR.value : null;
+  const inv  = snap?.inventory ?? null;
 
-  // ── Doanh thu đa kênh (Google Sheet realtime) ──
-  try {
-    const rev  = await fetchRevenue();
-    const icon = rev.pctTarget >= 90 ? '🟢' : rev.pctTarget >= 70 ? '🟠' : '🔴';
-    lines.push(`💰 *Doanh thu tháng:* ${fmtShort(rev.actualGMV)} / ${fmtShort(rev.targetGMV)}`);
-    lines.push(`${icon} Đạt *${rev.pctTarget}%* mục tiêu`);
-    lines.push(`   • Facebook: ${fmtShort(rev.byChannel.facebook)}`);
-    lines.push(`   • Shopee: ${fmtShort(rev.byChannel.shopee)}`);
-    lines.push(`   • TikTok: ${fmtShort(rev.byChannel.tiktok)}`);
-    lines.push(`   • Website: ${fmtShort(rev.byChannel.web)}`);
-    lines.push(`   • Sỉ: ${fmtShort(rev.byChannel.somi ?? 0)}`);
-  } catch {
-    lines.push(`💰 *Doanh thu:* _Lỗi đọc Google Sheet_`);
+  const revIcon = (p: number) => (p >= 90 ? '🟢' : p >= 70 ? '🟠' : '🔴');
+  const lines: string[] = [`${SESSION_HEADER[session]}`, `🗓 ${today} · ${time}`, ``];
+
+  // ── TL;DR: điểm cần chú ý nhất (1 dòng cho sếp) ──
+  const tldr: string[] = [];
+  if (rev) tldr.push(`${revIcon(rev.pctTarget)} ${rev.pctTarget}% mục tiêu`);
+  if (inv) tldr.push(`${inv.lowStockCount > 0 ? '⚠️' : '✅'} ${inv.lowStockCount} mã sắp hết`);
+  if (inv) tldr.push(`💸 đọng ${fmtShort(inv.deadStockValue)}`);
+  if (tldr.length) lines.push(`*Cần chú ý:* ${tldr.join('  ·  ')}`, ``);
+
+  // ── Doanh thu ──
+  if (rev) {
+    lines.push(`💰 *DOANH THU THÁNG*`);
+    lines.push(`${fmtShort(rev.actualGMV)} / ${fmtShort(rev.targetGMV)} — ${revIcon(rev.pctTarget)} *${rev.pctTarget}%*`);
+    lines.push(`   FB ${fmtShort(rev.byChannel.facebook)} · Shopee ${fmtShort(rev.byChannel.shopee)} · TikTok ${fmtShort(rev.byChannel.tiktok)}`);
+    lines.push(`   Web ${fmtShort(rev.byChannel.web)} · Sỉ ${fmtShort(rev.byChannel.somi ?? 0)}`);
+  } else {
+    lines.push(`💰 *DOANH THU:* _lỗi đọc Google Sheet_`);
+  }
+  lines.push(``);
+
+  // ── Lợi nhuận tạm tính ──
+  if (pl) {
+    lines.push(`📊 *LỢI NHUẬN TẠM TÍNH*`);
+    lines.push(`${pl.totals.profit >= 0 ? '🟢' : '🔴'} ${fmtShort(pl.totals.profit)} · biên *${pl.totals.marginPct}%*`);
+    lines.push(``);
   }
 
-  lines.push(``);
+  // ── Tồn kho ──
+  if (inv) {
+    const deadPct = inv.totalStockValue > 0 ? Math.round((inv.deadStockValue / inv.totalStockValue) * 100) : 0;
+    const scraped = snap?.scrapedAt
+      ? new Date(snap.scrapedAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })
+      : 'N/A';
+    lines.push(`📦 *TỒN KHO* _(cập nhật ${scraped})_`);
+    lines.push(`${inv.totalSkus} SKU · ${fmtShort(inv.totalStockValue)}`);
+    lines.push(`🔥 ${inv.hotCount} bán chạy · 🆕 ${inv.newCount} mới · 🧊 ${inv.slowCount} chậm · ⚠️ ${inv.lowStockCount} sắp hết`);
+    lines.push(`💸 Vốn đọng ${fmtShort(inv.deadStockValue)} (${deadPct}%)`);
 
-  // ── Lời/Lỗ theo kênh (tạm tính từ % chi phí) ──
-  try {
-    const pl   = await computeProfitLoss({ monthNum });
-    const icon = pl.totals.profit >= 0 ? '🟢' : '🔴';
-    lines.push(`${icon} *Lợi nhuận tạm tính:* ${fmtShort(pl.totals.profit)} (biên *${pl.totals.marginPct}%*)`);
-    pl.channels.forEach((c) => lines.push(`   • ${c.channel}: ${fmtShort(c.profit)} (${c.marginPct}%)`));
-  } catch { /* bỏ qua nếu chưa có dữ liệu chi phí */ }
-
-  lines.push(``);
-
-  // ── Tồn kho (từ snapshot scraper Q-ERP, nếu có) ──
-  try {
-    const snap = await getLatestInventorySnapshot();
-    if (snap?.inventory) {
-      const inv     = snap.inventory;
-      const icon    = inv.lowStockCount > 0 ? '⚠️' : '✅';
-      const deadPct = inv.totalStockValue > 0 ? Math.round((inv.deadStockValue / inv.totalStockValue) * 100) : 0;
-      // Ngày quét (hiển thị để biết data có mới không)
-      const scrapedDate = snap.scrapedAt
-        ? new Date(snap.scrapedAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })
-        : 'N/A';
-      lines.push(`📦 *Tồn kho:* ${inv.totalSkus} SKU · ${fmtShort(inv.totalStockValue)} _(cập nhật ${scrapedDate})_`);
-      lines.push(`   • 🔥 Bán chạy ${inv.hotCount} · 🆕 Mới ${inv.newCount} · 🧊 Chậm ${inv.slowCount}`);
-      lines.push(`   • 💸 Vốn đọng: ${fmtShort(inv.deadStockValue)} (${deadPct}%)`);
-      lines.push(`   • ${icon} Sắp hết: *${inv.lowStockCount} SKU*`);
-
-      // ── CẦN NHẬP GẤP: liệt kê ĐẦY ĐỦ tất cả SKU sắp hết (kèm tên) ──
-      const low = (inv.items ?? [])
-        .filter((i) => i.tag === 'low')
-        .sort((a, b) => (a.availableQty - b.availableQty) || ((a.daysLeft ?? 0) - (b.daysLeft ?? 0)));
-      if (low.length) {
-        lines.push(``);
-        lines.push(`🛒 *CẦN NHẬP GẤP — ${low.length} mã:*`);
-        low.forEach((i) => {
-          const urgency = i.availableQty <= 0 ? '🔴' : (i.daysLeft ?? 0) <= 3 ? '🟠' : '🟡';
-          const days    = i.daysLeft && i.daysLeft < 999 ? ` ·~${Math.round(i.daysLeft)}N` : '';
-          lines.push(`${urgency} \`${i.productCode}\` ${skuLabel(i)} — còn *${i.availableQty}*${days}`);
-        });
-      }
-
-      // ── HÀNG ĐỘNG nên xả: top theo vốn đọng ──
-      const dead = (inv.items ?? [])
-        .filter((i) => i.tag === 'slow')
-        .sort((a, b) => (b.stockValue ?? 0) - (a.stockValue ?? 0))
-        .slice(0, 20);
-      if (dead.length) {
-        lines.push(``);
-        lines.push(`🧊 *HÀNG ĐỘNG NÊN XẢ — top ${dead.length} theo vốn:*`);
-        dead.forEach((i) => {
-          const age = i.ageDays ? ` ·${i.ageDays}N tồn` : '';
-          lines.push(`• \`${i.productCode}\` ${skuLabel(i)} — *${i.availableQty}* cái · ${fmtShort(i.stockValue ?? 0)}${age}`);
-        });
-      }
-    } else {
-      lines.push(`📦 *Tồn kho:* _Chưa có dữ liệu — quét Q-ERP trước_`);
+    const items = inv.items ?? [];
+    // CẦN NHẬP GẤP — đầy đủ mã sắp hết (ưu tiên cạn nhất)
+    const low = items
+      .filter((i) => i.tag === 'low')
+      .sort((a, b) => (a.availableQty - b.availableQty) || ((a.daysLeft ?? 0) - (b.daysLeft ?? 0)));
+    if (low.length) {
+      lines.push(``, `🛒 *CẦN NHẬP GẤP — ${low.length} mã*`);
+      low.forEach((i) => {
+        const u = i.availableQty <= 0 ? '🔴' : (i.daysLeft ?? 0) <= 3 ? '🟠' : '🟡';
+        const d = i.daysLeft && i.daysLeft < 999 ? ` ·~${Math.round(i.daysLeft)}N` : '';
+        lines.push(`${u} \`${i.productCode}\` ${skuLabel(i)} — còn *${i.availableQty}*${d}`);
+      });
     }
-  } catch { /* ignore */ }
+    // NÊN XẢ — top theo vốn đọng
+    const dead = items
+      .filter((i) => i.tag === 'slow')
+      .sort((a, b) => (b.stockValue ?? 0) - (a.stockValue ?? 0))
+      .slice(0, 15);
+    if (dead.length) {
+      lines.push(``, `🧊 *NÊN XẢ — top ${dead.length} theo vốn đọng*`);
+      dead.forEach((i) => {
+        const age = i.ageDays ? ` ·${i.ageDays}N` : '';
+        lines.push(`• \`${i.productCode}\` ${skuLabel(i)} — *${i.availableQty}* cái · ${fmtShort(i.stockValue ?? 0)}${age}`);
+      });
+    }
+  } else {
+    lines.push(`📦 *TỒN KHO:* _chưa có dữ liệu — quét Q-ERP trước_`);
+  }
 
-  lines.push(``);
-  lines.push(`_HUSSIO ERP Agent · Sheet (doanh thu) + Q-ERP (tồn kho)_`);
-
+  lines.push(``, `_HUSSIO ERP Agent · doanh thu (Sheet) + tồn kho (Q-ERP)_`);
   return lines.join('\n');
 }
 
@@ -412,18 +409,19 @@ async function pollLoop() {
         // ── Built-in commands ────────────────────────────────
         if (cmd === '/start') {
           await sendReply(chatId,
-            '👋 *HUSSIO ERP Agent đã sẵn sàng!*\n\n' +
-            'Tôi có thể giúp anh:\n' +
-            '📦 Kiểm tra tồn kho sản phẩm\n' +
-            '🚚 Xem đơn hàng chờ xuất kho\n' +
-            '📋 Tạo phiếu nhập hàng ASN\n\n' +
-            '*Lệnh có sẵn:*\n' +
-            '• /report — Báo cáo + nút xem từng kênh bán hàng\n' +
-            '• /ton <mã> — Tra tồn kho 1 sản phẩm (vd: /ton 428-1)\n' +
+            '👋 *HUSSIO ERP Agent*\n\n' +
+            'Trợ lý kho Q-ERP & doanh thu. Tôi giúp anh/chị:\n' +
+            '📦 Xem tồn kho · mã sắp hết · vốn đọng\n' +
+            '🛒 Gợi ý nên *nhập* / nên *xả* mã nào\n' +
+            '💰 Doanh thu & lời/lỗ theo từng kênh\n' +
+            '🔎 Chẩn đoán bất thường so với mọi khi\n\n' +
+            '*Lệnh:*\n' +
+            '• /report — Báo cáo nhanh + nút xem từng kênh\n' +
+            '• /ton <mã> — Tra tồn 1 sản phẩm (vd: /ton 428-1)\n' +
             '• /clear — Xoá lịch sử trò chuyện\n' +
-            '• /start — Xem hướng dẫn\n\n' +
-            '💡 Trong báo cáo có nút *Facebook · Shopee · TikTok · Website* — bấm để xem riêng từng kênh.\n\n' +
-            '_Hoặc gõ câu hỏi bất kỳ bằng tiếng Việt_ 🇻🇳'
+            '• /id — Lấy Chat ID của khung chat này\n\n' +
+            '💡 Trong báo cáo có nút *Facebook · Shopee · TikTok · Website · Kho hàng* — bấm để xem riêng.\n\n' +
+            '_Hoặc hỏi tự nhiên bằng tiếng Việt — vd "mã nào sắp hết?", "doanh thu tháng này?"_ 🇻🇳'
           );
           continue;
         }

@@ -124,6 +124,38 @@ async function runAgentGemini(
     } catch { /* optional */ }
   }
 
+  // Định tuyến theo TỪ KHOÁ — Gemini không tự gọi tool nên ta chủ động nạp thêm
+  // tool đúng chủ đề để "hỏi gì về dữ liệu cũng trả lời được".
+  const norm = userMessage.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd');
+
+  const channel = /shopee/.test(norm) ? 'shopee'
+    : /tiktok|tik tok/.test(norm) ? 'tiktok'
+    : /facebook|\bfb\b/.test(norm) ? 'facebook'
+    : /website|\bweb\b/.test(norm) ? 'web' : '';
+  if (channel) {
+    try {
+      const d = await executeTool('get_channel_dashboard', { channel });
+      toolCtx.push(`=== KÊNH ${channel.toUpperCase()} (tháng này) ===\n` + d);
+      toolsUsed.push('get_channel_dashboard');
+    } catch { /* optional */ }
+  }
+
+  if (/xu huong|lich su|theo ngay|tang giam|bien dong|gan day|may ngay|tuan qua/.test(norm)) {
+    try {
+      const t = await executeTool('get_history_trend', {});
+      toolCtx.push('=== XU HƯỚNG THEO NGÀY ===\n' + t);
+      toolsUsed.push('get_history_trend');
+    } catch { /* optional */ }
+  }
+
+  if (/lan truoc|truoc day|hieu qua|cai thien|ket qua|da khuyen|theo doi/.test(norm)) {
+    try {
+      const o = await executeTool('get_outcome_review', {});
+      toolCtx.push('=== ĐỐI CHIẾU KHUYẾN NGHỊ TRƯỚC ↔ HIỆN TẠI ===\n' + o);
+      toolsUsed.push('get_outcome_review');
+    } catch { /* optional */ }
+  }
+
   // Lịch sử chat gần nhất (tối đa 6 tin)
   const recentHistory = history.slice(-6).map((m) =>
     `[${m.role === 'user' ? 'Người dùng' : 'Trợ lý'}]: ${m.content}`
