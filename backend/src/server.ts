@@ -6,6 +6,8 @@ import helmet from 'helmet';
 import compression from 'compression';
 import morgan from 'morgan';
 import rateLimit from 'express-rate-limit';
+import swaggerUi from 'swagger-ui-express';
+import { openapiSpec } from './lib/openapi';
 
 import chatRoutes from './routes/chat';
 import erpRoutes from './routes/erp';
@@ -19,6 +21,15 @@ import { logger } from './lib/logger';
 
 const app = express();
 const PORT = process.env.PORT || 3001;
+
+// ============ API Docs (Swagger UI) ============
+// Đặt TRƯỚC helmet/auth/rate-limit: công khai + asset Swagger không bị CSP chặn.
+// UI: GET /api/docs · JSON thô: GET /api/openapi.json
+app.get('/api/openapi.json', (_req, res) => res.json(openapiSpec));
+app.use('/api/docs', swaggerUi.serve, swaggerUi.setup(openapiSpec, {
+  customSiteTitle: 'HUSSIO ERP API',
+  swaggerOptions: { persistAuthorization: true, docExpansion: 'none', tagsSorter: 'alpha' },
+}));
 
 // ============ Middlewares ============
 app.use(helmet());
