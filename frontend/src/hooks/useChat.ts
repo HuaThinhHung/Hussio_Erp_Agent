@@ -4,10 +4,14 @@ import { useState, useCallback, useRef } from 'react';
 import { Message } from '@/types';
 import { sendMessage } from '@/lib/api';
 import { generateId } from '@/lib/utils';
+import { tryBotAnswer } from '@/lib/botKnowledge';
 
 /** Map raw backend/API errors to friendly Vietnamese messages (markdown-aware). */
 function friendlyChatError(raw: string): string {
   const r = raw.toLowerCase();
+  if (r.includes('cần đăng nhập') || r.includes('needlogin') || r.includes('phiên đăng nhập')) {
+    return '🔒 **Phiên đăng nhập đã hết hạn.** Trang sẽ tải lại để bạn đăng nhập lại.';
+  }
   if (
     r.includes('invalid x-api-key') || r.includes('authentication_error') || r.includes('401') ||
     r.includes('could not resolve authentication') || r.includes('apikey or authtoken')
@@ -26,7 +30,8 @@ function friendlyChatError(raw: string): string {
   if (r.includes('overloaded') || r.includes('500') || r.includes('529')) {
     return '⚠️ Máy chủ AI đang quá tải. Vui lòng thử lại sau ít phút.';
   }
-  return `❌ Đã xảy ra lỗi: ${raw}`;
+  console.error('[chat] lỗi thô:', raw);
+  return '⚠️ Có lỗi khi xử lý câu hỏi. Vui lòng thử lại; nếu vẫn lỗi, liên hệ quản trị viên.';
 }
 
 export function useChat() {
@@ -34,7 +39,7 @@ export function useChat() {
     {
       id: 'welcome',
       role: 'assistant',
-      content: 'Xin chào! Tôi là **HUSSIO AI Assistant** — trợ lý vận hành kho Q-ERP.\n\nTôi có thể giúp bạn:\n- Kiểm tra **tồn kho** & SKU sắp hết\n- Theo dõi **đơn xuất kho** (WAIT_SHIP)\n- Quản lý **đơn nhập kho ASN**\n- Lập **báo cáo vận hành** & gửi Telegram\n\nBạn cần hỗ trợ gì?',
+      content: 'Xin chào! Tôi là **HUSSIO AI Assistant** — trợ lý phân tích kho & doanh thu.\n\nTôi có thể giúp bạn:\n- Xem **tồn kho** & SKU sắp hết\n- Gợi ý **nên nhập / nên xả** mã nào\n- Đọc **doanh thu, lời/lỗ** theo từng kênh\n- Chẩn đoán **bất thường** & việc cần làm hôm nay\n\nBạn cần hỗ trợ gì?',
       timestamp: new Date(),
     },
   ]);
@@ -55,6 +60,24 @@ export function useChat() {
     setMessages((prev) => [...prev, userMsg]);
     setIsLoading(true);
 
+    // 1) BOT TRẢ LỜI SẴN (rule-based) — trả lời tức thì, KHÔNG gọi AI.
+    //    Khớp câu hỏi thường gặp (chào hỏi, tồn kho, doanh thu, mã sắp hết…)
+    //    → lấy số từ /api/data/* miễn phí. Không khớp → fallback sang AI bên dưới.
+    let canned: string | null = null;
+    try { canned = await tryBotAnswer(content); } catch { canned = null; }
+    if (canned) {
+      const botMsg: Message = {
+        id: generateId(),
+        role: 'assistant',
+        content: canned,
+        timestamp: new Date(),
+      };
+      setMessages((prev) => [...prev, botMsg]);
+      setIsLoading(false);
+      return;
+    }
+
+    // 2) Không có câu trả lời sẵn → hỏi AI (Gemini/Claude) như cũ.
     try {
       const response = await sendMessage(content, conversationId);
 

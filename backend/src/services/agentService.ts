@@ -17,10 +17,16 @@ const SYSTEM_PROMPT = () => `${STRATEGY_BRAIN}
 Số liệu là DỮ LIỆU THẬT: tồn kho từ snapshot quét Q-ERP mỗi sáng (tốc độ bán 30N, số ngày bán còn lại, tuổi tồn, giá vốn, giá trị tồn) + doanh thu/chi phí đọc từ Google Sheet công ty.
 
 === CÔNG CỤ LẤY SỐ LIỆU (gọi tool tương ứng TRƯỚC khi kết luận, đừng bịa) ===
+- get_business_overview: Tổng quan KD realtime từ Q-ERP console — doanh số hôm nay/hôm qua, lãi gộp & tỷ suất, so cùng kỳ, chi phí ads & ROAS, tổng tồn, tồn đọng, xếp hạng shop.
 - get_inventory_overview: Tổng quan kho — tổng SKU, giá trị tồn, vốn đọng + danh sách bán chạy / cần nhập / tồn đọng / hàng mới.
 - get_sku_stock(query): Tra tồn theo mã SKU hoặc tên (khớp một phần).
 - get_purchase_advisory: Khuyến nghị NHẬP / XẢ tính bằng công thức + KPI vòng quay kho.
 - get_revenue_pl: Doanh thu tháng + lời/lỗ theo kênh + xu hướng nhiều tháng.
+- detect_anomalies: Bất thường so lịch sử (vốn đọng tăng vọt, SKU sắp cháy, doanh thu/ngày tụt…) — dùng để chẩn đoán "vì sao".
+- get_history_trend(days): Xu hướng KPI kho + doanh thu theo ngày (tăng/giảm theo thời gian).
+- simulate_purchase(query, qty, leadDays?): Mô phỏng what-if "nếu nhập X cái mã Y" — kịp trước cháy hàng?, cần bao nhiêu vốn, trữ đủ mấy ngày.
+- get_channel_dashboard(channel): Số liệu 1 kênh (web/shopee/tiktok/facebook) tháng hiện tại — mục tiêu vs thực đạt + chỉ số riêng kênh.
+- get_outcome_review: Đối chiếu khuyến nghị/bất thường brain TRƯỚC ĐÂY với thực tế giờ (đã cải thiện chưa) — dùng khi hỏi "lần trước khuyên có hiệu quả không".
 
 Hôm nay là: ${TODAY()}`;
 
@@ -79,6 +85,12 @@ async function runAgentGemini(
   const toolCtx: string[] = [];
 
   try {
+    const biz = await executeTool('get_business_overview', {});
+    toolCtx.push('=== TỔNG QUAN KINH DOANH (Q-ERP console) ===\n' + biz);
+    toolsUsed.push('get_business_overview');
+  } catch { /* optional — có thể chưa quét console */ }
+
+  try {
     const inv = await executeTool('get_inventory_overview', {});
     toolCtx.push('=== TỒN KHO ===\n' + inv);
     toolsUsed.push('get_inventory_overview');
@@ -95,6 +107,12 @@ async function runAgentGemini(
     toolCtx.push('=== GỢI Ý NHẬP/XẢ ===\n' + adv);
     toolsUsed.push('get_purchase_advisory');
   } catch { /* optional */ }
+
+  try {
+    const ano = await executeTool('detect_anomalies', {});
+    toolCtx.push('=== BẤT THƯỜNG (so lịch sử) ===\n' + ano);
+    toolsUsed.push('detect_anomalies');
+  } catch { /* optional — có thể chưa đủ lịch sử */ }
 
   // Nếu câu hỏi có mã sản phẩm, tra thêm
   const skuMatch = userMessage.match(/\b(\d{3,4}(?:-\d+)?)\b/);

@@ -17,6 +17,7 @@ import { chromium, BrowserContext, Page } from 'playwright';
 import * as path from 'path';
 import * as fs from 'fs/promises';
 import { logger } from './logger';
+import { withQerpLock } from './qerpLock';
 import { InventoryData, InventoryItem } from '../services/storageService';
 
 // ─── Cấu hình ─────────────────────────────────────────────────────────────
@@ -474,6 +475,7 @@ export async function validateCookieHealth(): Promise<{ valid: boolean; error?: 
   if (!(await hasQerpAuth())) {
     return { valid: false, error: 'Chưa từng đăng nhập (thư mục profile trống).' };
   }
+  return withQerpLock('validate:cookie', async () => {
   const ctx = await launchQerpContext(true);
   try {
     const page = ctx.pages()[0] ?? await ctx.newPage();
@@ -488,6 +490,7 @@ export async function validateCookieHealth(): Promise<{ valid: boolean; error?: 
   } finally {
     await ctx.close();
   }
+  });
 }
 
 // ─── Replay-based pagination (dùng headers thật bắt từ trang) ────────────
@@ -568,6 +571,7 @@ async function fetchAllViaReplay(ctx: BrowserContext, req: CapturedReq, firstIte
  *  - Retry tối đa MAX_RETRIES lần.
  */
 export async function scrapeInventory(): Promise<InventoryData> {
+  return withQerpLock('scrape:inventory', async () => {
   let lastError: Error | null = null;
 
   for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
@@ -718,4 +722,5 @@ export async function scrapeInventory(): Promise<InventoryData> {
   }
 
   throw lastError ?? new Error('Scrape thất bại sau tất cả lần retry.');
+  });
 }

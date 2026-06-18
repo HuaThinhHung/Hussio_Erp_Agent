@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useMemo } from 'react';
-import { RefreshCw, FileSpreadsheet, LayoutDashboard } from 'lucide-react';
+import { RefreshCw, FileSpreadsheet, LayoutDashboard, AlertTriangle } from 'lucide-react';
 import { listChannelTabsApi, fetchChannelTabApi, ChannelName, SheetTab } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import WebDashboard from './WebDashboard';
@@ -98,9 +98,10 @@ function RawSheetView({ channel, channelLabel, onBackToDashboard }: RawProps) {
 
   const refresh = () => {
     if (!activeGid) return;
-    setLoadingRows(true);
+    setLoadingRows(true); setError(null);
     fetchChannelTabApi(channel, activeGid).then((res) => {
       if (res?.success && res.data?.rows) { setRows(res.data.rows); setLastFetch(new Date()); }
+      else { setRows([]); setError('Không tải được dữ liệu sheet.'); }
       setLoadingRows(false);
     });
   };
@@ -121,8 +122,8 @@ function RawSheetView({ channel, channelLabel, onBackToDashboard }: RawProps) {
   }, [rows]);
 
   return (
-    <div className="flex gap-4 h-[calc(100vh-180px)]">
-      <aside className="w-60 shrink-0 bg-white border border-line rounded-md overflow-hidden flex flex-col">
+    <div className="flex flex-col md:flex-row gap-3 md:gap-4 h-auto md:h-[calc(100dvh-180px)]">
+      <aside className="w-full md:w-60 shrink-0 max-h-44 md:max-h-none bg-white border border-line rounded-md overflow-hidden flex flex-col">
         <div className="px-3 py-2.5 border-b border-line bg-navy-800 text-white flex items-center gap-2">
           <FileSpreadsheet strokeWidth={1.75} className="w-3.5 h-3.5" />
           <span className="text-[11px] font-bold uppercase tracking-wide">{channelLabel}</span>
@@ -181,11 +182,25 @@ function RawSheetView({ channel, channelLabel, onBackToDashboard }: RawProps) {
 
         <div className="flex-1 overflow-auto scrollbar-thin">
           {loadingRows ? (
-            <div className="p-6 text-center text-navy-500 text-sm">Đang tải dữ liệu sheet...</div>
+            <div className="p-4 space-y-2">
+              {Array.from({ length: 8 }).map((_, i) => <div key={i} className="skeleton h-6 rounded" />)}
+            </div>
           ) : error ? (
-            <div className="p-6 text-center text-rose-600 text-sm">{error}</div>
+            <div className="p-8 text-center">
+              <AlertTriangle strokeWidth={1.5} className="w-10 h-10 text-navy-300 mx-auto mb-3" />
+              <p className="text-sm text-rose-600 font-display font-bold">Không tải được dữ liệu</p>
+              <p className="text-[13px] text-navy-600 mt-1.5 leading-relaxed">{error}</p>
+              <button onClick={refresh} disabled={loadingRows || !activeGid}
+                className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-navy-700 border border-line hover:border-navy-300 px-3 py-1.5 rounded-md transition-colors disabled:opacity-50">
+                <RefreshCw strokeWidth={1.75} className="w-3.5 h-3.5" /> Tải lại
+              </button>
+            </div>
           ) : cleanRows.length === 0 ? (
-            <div className="p-6 text-center text-navy-500 text-sm">Sheet rỗng.</div>
+            <div className="p-8 text-center">
+              <FileSpreadsheet strokeWidth={1.5} className="w-10 h-10 text-navy-300 mx-auto mb-3" />
+              <p className="text-sm text-navy-700 font-display font-bold">Sheet rỗng</p>
+              <p className="text-[13px] text-navy-600 mt-1.5">Sheet này chưa có dữ liệu để hiển thị.</p>
+            </div>
           ) : (
             <CsvGridTable rows={cleanRows} />
           )}

@@ -16,9 +16,14 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Lightbulb,
+  TrendingUp,
+  BrainCircuit,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { getAccessCode, clearAccessCode } from '@/lib/api';
+import Logo from './Logo';
+import { getCurrentUser, getToken, clearAuth, AuthUser } from '@/lib/api';
+
+const ROLE_LABEL: Record<string, string> = { admin: 'Quản trị viên', ceo: 'CEO · HUSSIO' };
 
 interface SidebarProps {
   activeTab: string;
@@ -27,11 +32,13 @@ interface SidebarProps {
 }
 
 const NAV = [
-  { id: 'dashboard', label: 'Tổng Quan',       sub: 'Doanh thu & KPI',      icon: LayoutDashboard },
-  { id: 'strategy',  label: 'Chiến Lược AI',   sub: 'Nhập · xả · kênh · rủi ro', icon: Lightbulb },
-  { id: 'analysis',  label: 'Phân Tích Hàng',  sub: 'Hot · chậm · sắp hết', icon: Boxes },
-  { id: 'advisor',   label: 'Gợi Ý Nhập Hàng', sub: 'Nên nhập · nên xả',    icon: ShoppingCart },
-  { id: 'inventory', label: 'Tồn Kho WMS',     sub: 'Tra cứu từng mã',      icon: Package },
+  { id: 'dashboard', label: 'Tổng quan',       sub: 'Doanh thu & KPI',      icon: LayoutDashboard },
+  { id: 'business',  label: 'Tổng quan KD',    sub: 'Realtime · ads · ROAS', icon: TrendingUp },
+  { id: 'brain',     label: 'Bộ não AI',       sub: 'Chẩn đoán · bất thường', icon: BrainCircuit },
+  { id: 'strategy',  label: 'Chiến lược AI',   sub: 'Nhập · xả · kênh · rủi ro', icon: Lightbulb },
+  { id: 'analysis',  label: 'Phân tích hàng',  sub: 'Hot · chậm · sắp hết', icon: Boxes },
+  { id: 'advisor',   label: 'Gợi ý nhập hàng', sub: 'Nên nhập · nên xả',    icon: ShoppingCart },
+  { id: 'inventory', label: 'Tồn kho WMS',     sub: 'Tra cứu từng mã',      icon: Package },
 ];
 
 const CHANNELS = [
@@ -43,15 +50,20 @@ const CHANNELS = [
 
 export default function Sidebar({ activeTab, setActiveTab, serverOnline }: SidebarProps) {
   const [collapsed, setCollapsed] = useState(false);
-  const [hasCode, setHasCode] = useState(false);
+  const [user, setUser]       = useState<AuthUser | null>(null);
+  const [hasAuth, setHasAuth] = useState(false);
 
-  useEffect(() => { setHasCode(!!getAccessCode()); }, []);
-  const logout = () => { clearAccessCode(); window.location.reload(); };
+  useEffect(() => { setUser(getCurrentUser()); setHasAuth(!!getToken()); }, []);
+  const logout = () => { clearAuth(); window.location.reload(); };
+
+  const displayName = user ? user.username.toUpperCase() : 'HUSSIO';
+  const displayRole = user ? (ROLE_LABEL[user.role] || user.role) : 'Trung tâm điều hành';
+  const initials    = (user?.username || 'HS').slice(0, 2).toUpperCase();
 
   return (
     <aside
       className={cn(
-        'bg-navy-800 text-navy-100 flex flex-col h-screen shrink-0 select-none',
+        'bg-navy-800 text-navy-100 flex flex-col h-[100dvh] shrink-0 select-none',
         'transition-[width] duration-300 ease-in-out overflow-hidden',
         collapsed ? 'w-[60px]' : 'w-[224px]'
       )}
@@ -63,9 +75,7 @@ export default function Sidebar({ activeTab, setActiveTab, serverOnline }: Sideb
       )}>
         {/* Logo */}
         <div className="flex items-center gap-3 min-w-0">
-          <div className="w-9 h-9 rounded-md bg-white flex items-center justify-center shrink-0">
-            <span className="text-navy-800 font-bold font-display text-lg leading-none">H</span>
-          </div>
+          <Logo size={36} />
           <div
             className={cn(
               'transition-all duration-300 overflow-hidden whitespace-nowrap',
@@ -86,6 +96,7 @@ export default function Sidebar({ activeTab, setActiveTab, serverOnline }: Sideb
             collapsed && 'mt-1'
           )}
           title={collapsed ? 'Mở sidebar' : 'Thu gọn sidebar'}
+          aria-label={collapsed ? 'Mở sidebar' : 'Thu gọn sidebar'}
         >
           {collapsed
             ? <PanelLeftOpen  strokeWidth={1.75} className="w-4 h-4" />
@@ -139,30 +150,6 @@ export default function Sidebar({ activeTab, setActiveTab, serverOnline }: Sideb
             />
           );
         })}
-
-        {/* Quick access — ẩn khi thu gọn */}
-        {!collapsed && (
-          <>
-            <div className="my-3 h-px bg-white/10" />
-            <p className="text-[11px] text-navy-400 font-bold px-2 mb-2">Truy cập nhanh</p>
-            {[
-              { label: 'Tổng quan doanh thu', tab: 'dashboard', dot: 'bg-powder' },
-              { label: 'Hàng sắp hết',        tab: 'inventory', dot: 'bg-amber-400' },
-              { label: 'Gợi ý nhập hàng',     tab: 'advisor',   dot: 'bg-emerald-400' },
-            ].map((item) => (
-              <button
-                key={item.tab}
-                onClick={() => setActiveTab(item.tab)}
-                className="w-full flex items-center gap-2.5 px-3 py-2 rounded-md text-left hover:bg-white/10 transition-all duration-150 group"
-              >
-                <span className={cn('w-1.5 h-1.5 rounded-full shrink-0', item.dot)} />
-                <span className="text-[12px] font-medium text-navy-300 group-hover:text-white transition-colors leading-tight whitespace-nowrap">
-                  {item.label}
-                </span>
-              </button>
-            ))}
-          </>
-        )}
       </nav>
 
       {/* ── Footer ─────────────────────────────────────────── */}
@@ -183,7 +170,7 @@ export default function Sidebar({ activeTab, setActiveTab, serverOnline }: Sideb
           >
             <span className={cn(
               'w-2 h-2 rounded-full',
-              serverOnline ? 'bg-green-400' : 'bg-red-400'
+              serverOnline ? 'bg-emerald-400' : 'bg-rose-400'
             )} />
           </div>
         )}
@@ -192,23 +179,23 @@ export default function Sidebar({ activeTab, setActiveTab, serverOnline }: Sideb
         {!collapsed ? (
           <div className="flex items-center gap-2.5 px-1">
             <div className="w-8 h-8 rounded-md bg-white/10 border border-white/15 flex items-center justify-center text-[12px] font-bold text-white shrink-0">
-              HH
+              {initials}
             </div>
             <div className="min-w-0">
-              <p className="text-[13px] font-bold text-white leading-tight truncate">Hứa Thịnh Hưng</p>
-              <p className="text-[11px] text-navy-300 font-medium truncate mt-0.5">IT Executive · HUSSIO</p>
+              <p className="text-[13px] font-bold text-white leading-tight truncate">{displayName}</p>
+              <p className="text-[11px] text-navy-300 font-medium truncate mt-0.5">{displayRole}</p>
             </div>
           </div>
         ) : (
-          <div className="flex justify-center" title="Hứa Thịnh Hưng — IT Executive">
+          <div className="flex justify-center" title={`${displayName} — ${displayRole}`}>
             <div className="w-8 h-8 rounded-md bg-white/10 border border-white/15 flex items-center justify-center text-[12px] font-bold text-white">
-              HH
+              {initials}
             </div>
           </div>
         )}
 
         {/* Logout */}
-        {hasCode && (
+        {hasAuth && (
           collapsed ? (
             <button
               onClick={logout}
@@ -288,8 +275,8 @@ function StatusRow({ icon, label, online }: { icon: React.ReactNode; label: stri
     <div className="flex items-center justify-between text-[11px]">
       <span className="flex items-center gap-1.5 text-navy-300">{icon} {label}</span>
       <span className="flex items-center gap-1">
-        <span className={cn('w-1.5 h-1.5 rounded-full', online ? 'bg-green-400' : 'bg-red-400')} />
-        <span className={online ? 'text-green-300' : 'text-red-300'}>{online ? 'Online' : 'Offline'}</span>
+        <span className={cn('w-1.5 h-1.5 rounded-full', online ? 'bg-emerald-400' : 'bg-rose-400')} />
+        <span className={online ? 'text-emerald-300' : 'text-rose-300'}>{online ? 'Online' : 'Offline'}</span>
       </span>
     </div>
   );

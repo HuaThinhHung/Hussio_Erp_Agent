@@ -29,6 +29,9 @@ import axios from 'axios';
 import { sendDirectReport, ReportSession } from '../lib/telegramBot';
 import { collectAll, collectRevenue } from '../services/collectService';
 import { validateCookieHealth } from '../lib/qerpScraper';
+import { detectAnomalies } from '../services/anomalyService';
+import { buildBrainReport } from '../services/brainService';
+import { dataHealthAlertText } from '../services/dataHealthService';
 import {
   cleanOldSnapshots,
   getLatestInventorySnapshot,
@@ -46,8 +49,9 @@ const TELEGRAM_CHAT_IDS  = (process.env.TELEGRAM_CHAT_ID || '')
 let collecting       = false;   // khoá: đang thu thập → bỏ qua nhịp mới
 let sessionAlerted   = false;   // đã báo "phiên Q-ERP hết hạn" → chờ hồi phục mới báo lại
 let scrapeErrAlerted = false;   // đã báo "quét lỗi" → chờ quét lại OK mới báo lại
-const alertedSkus    = new Set<string>(); // SKU đã cảnh báo trong ngày (gạn trùng)
-let alertDate        = '';      // ngày của alertedSkus (đổi ngày → reset)
+const alertedSkus      = new Set<string>(); // SKU đã cảnh báo trong ngày (gạn trùng)
+const alertedAnomalies = new Set<string>(); // bất thường đã cảnh báo trong ngày (gạn trùng theo id)
+let alertDate          = '';      // ngày của các Set cảnh báo (đổi ngày → reset)
 
 function vnDate(): string {
   return new Date().toLocaleDateString('en-CA', { timeZone: TZ });
@@ -79,7 +83,7 @@ async function checkAndAlertLowStock(): Promise<void> {
 
   // Sang ngày mới → reset danh sách đã cảnh báo
   const today = vnDate();
-  if (today !== alertDate) { alertedSkus.clear(); alertDate = today; }
+  if (today !== alertDate) { alertedSkus.clear(); alertedAnomalies.clear(); alertDate = today; }
 
   const critical = items.filter(
     (i: InventoryItem) => i.tag === 'low' && (i.availableQty <= 0 || (i.daysLeft ?? 999) <= 3)
@@ -99,6 +103,55 @@ async function checkAndAlertLowStock(): Promise<void> {
   if (fresh.length > 12) lines.push(`_...và ${fresh.length - 12} mã khác_`);
   await sendAlert(lines.join('\n'));
   logger.info(`[Sync] 🚨 Đã cảnh báo ${fresh.length} SKU nguy cấp mới.`);
+}
+
+/**
+ * Cảnh báo BẤT THƯỜNG (Bộ não AI — z-score) cho các tín hiệu high/medium MỚI
+ * trong ngày, gạn trùng theo id để không dội tin mỗi nhịp quét.
+ */
+async function checkAndAlertAnomalies(): Promise<void> {
+  let anomalies: Awaited<ReturnType<typeof detectAnomalies>> = [];
+  try { anomalies = await detectAnomalies(); } catch { return; }
+
+  const today = vnDate();
+  if (today !== alertDate) { alertedSkus.clear(); alertedAnomalies.clear(); alertDate = today; }
+
+  const fresh = anomalies.filter(
+    (a) => (a.severity === 'high' || a.severity === 'medium') && !alertedAnomalies.has(a.id)
+  );
+  if (!fresh.length) return;
+  fresh.forEach((a) => alertedAnomalies.add(a.id));
+
+  const lines: string[] = [`🧠 *BẤT THƯỜNG CẦN CHÚ Ý* (${fresh.length} tín hiệu mới)`, ``];
+  fresh.slice(0, 8).forEach((a) => {
+    const icon = a.severity === 'high' ? '🔴' : '🟠';
+    lines.push(`${icon} ${a.title}\n   _${a.detail}_`);
+  });
+  await sendAlert(lines.join('\n'));
+  logger.info(`[Sync] 🧠 Đã cảnh báo ${fresh.length} bất thường mới.`);
+}
+
+/** Sinh báo cáo Bộ não AI (LLM) + đẩy "việc nên làm hôm nay" qua Telegram (1 lần/sáng). */
+async function generateAndPushBrain(): Promise<void> {
+  try {
+    const brain = await buildBrainReport();
+    if (!brain.actionsToday.length) return;
+    const lines: string[] = [`🧠 *VIỆC NÊN LÀM HÔM NAY* — Bộ não AI`, ``];
+    brain.actionsToday.slice(0, 5).forEach((a) => {
+      lines.push(`*${a.priority}. ${a.action}*`);
+      lines.push(`   _${a.why}_${a.impact ? `\n   → ${a.impact}` : ''}`);
+    });
+    await sendAlert(lines.join('\n'));
+    logger.info(`[Sync] 🧠 Đã gửi ${brain.actionsToday.length} hành động hôm nay (health=${brain.health}).`);
+  } catch (e) {
+    logger.warn(`[Sync] Brain lỗi: ${(e as Error).message}`);
+  }
+
+  // Cảnh báo sức khỏe dữ liệu (số liệu cũ/đứng/đứt) — chỉ gửi nếu CÓ vấn đề
+  try {
+    const txt = await dataHealthAlertText();
+    if (txt) { await sendAlert(txt); logger.info('[Sync] 🩺 Đã gửi cảnh báo sức khỏe dữ liệu.'); }
+  } catch { /* bỏ qua */ }
 }
 
 /**
@@ -136,7 +189,9 @@ async function runSync(report: boolean, session?: ReportSession): Promise<void> 
 
     // 2) Quét tồn kho + đọc doanh thu → lưu snapshot
     const { errors } = await collectAll();
-    const scraperFailed = errors.some((e) => /tồn kho|scrape|lỗi/i.test(e));
+    // Chỉ cảnh báo khi LỖI TỒN KHO thật (các lỗi này đều mở đầu bằng "Tồn kho").
+    // Lỗi "Tổng quan KD (console)" là best-effort — không kích hoạt cảnh báo này.
+    const scraperFailed = errors.some((e) => /^tồn kho/i.test(e));
     if (scraperFailed && !scrapeErrAlerted) {
       await sendAlert(
         `⚠️ *[QUÉT TỒN KHO LỖI]*\n${errors.map((e) => `- ${e}`).join('\n')}\n\n` +
@@ -147,8 +202,11 @@ async function runSync(report: boolean, session?: ReportSession): Promise<void> 
       scrapeErrAlerted = false;
     }
 
-    // 3) Cảnh báo SKU nguy cấp mới (gạn trùng)
+    // 3) Cảnh báo SKU nguy cấp mới (gạn trùng) + bất thường (Bộ não AI)
     await checkAndAlertLowStock();
+    await checkAndAlertAnomalies();
+    // (Báo cáo Bộ não AI buổi sáng chạy NGOÀI khoá `collecting` — xem cron 08:00 —
+    //  vì gọi LLM tới ~90s, không được giữ khoá chặn nhịp quét/poll.)
 
     // 4) Gửi báo cáo nếu là mốc báo cáo
     if (report && session) {
@@ -185,7 +243,7 @@ async function runRevenuePoll(): Promise<void> {
 // ════════════════════════════════════════════════════════════
 
 // 📣 Quét + BÁO CÁO tại 4 mốc 8 / 12 / 16 / 20h
-cron.schedule('0 8 * * *',  () => runSync(true, 'morning'),   { timezone: TZ });
+cron.schedule('0 8 * * *',  async () => { await runSync(true, 'morning'); await generateAndPushBrain(); }, { timezone: TZ });
 cron.schedule('0 12 * * *', () => runSync(true, 'midday'),    { timezone: TZ });
 cron.schedule('0 16 * * *', () => runSync(true, 'afternoon'), { timezone: TZ });
 cron.schedule('0 20 * * *', () => runSync(true, 'evening'),   { timezone: TZ });

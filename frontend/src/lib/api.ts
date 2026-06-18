@@ -9,25 +9,47 @@ const ENV_BACKEND = process.env.NEXT_PUBLIC_BACKEND_URL || '';
 const BACKEND_URL = /^https?:\/\/(localhost|127\.0\.0\.1)/.test(ENV_BACKEND) ? '' : ENV_BACKEND;
 const BASE = `${BACKEND_URL}/api`;
 
-// ─── Mã truy cập (khi bật APP_ACCESS_CODE ở backend) ──────
-const ACCESS_KEY = 'hussio_access_code';
-export function getAccessCode(): string {
+// ─── Đăng nhập tài khoản (admin · ceo) — token phiên ──────
+const TOKEN_KEY = 'hussio_auth_token';
+const USER_KEY  = 'hussio_auth_user';
+
+export interface AuthUser { username: string; role: string }
+
+export function getToken(): string {
   if (typeof window === 'undefined') return '';
-  return window.localStorage.getItem(ACCESS_KEY) || '';
+  return window.localStorage.getItem(TOKEN_KEY) || '';
 }
-export function setAccessCode(code: string): void {
-  if (typeof window !== 'undefined') window.localStorage.setItem(ACCESS_KEY, code.trim());
+export function getCurrentUser(): AuthUser | null {
+  if (typeof window === 'undefined') return null;
+  try { const s = window.localStorage.getItem(USER_KEY); return s ? (JSON.parse(s) as AuthUser) : null; }
+  catch { return null; }
 }
-export function clearAccessCode(): void {
-  if (typeof window !== 'undefined') window.localStorage.removeItem(ACCESS_KEY);
+export function clearAuth(): void {
+  if (typeof window === 'undefined') return;
+  window.localStorage.removeItem(TOKEN_KEY);
+  window.localStorage.removeItem(USER_KEY);
 }
 function authHeaders(): Record<string, string> {
-  const c = getAccessCode();
-  return c ? { 'x-access-code': c } : {};
+  const t = getToken();
+  return t ? { 'x-auth-token': t } : {};
 }
-/** Kiểm tra mã truy cập / gate. Ném lỗi nếu 401 (cần mã). */
-export const checkAccess = () =>
-  apiFetch<{ success: boolean; gate: boolean }>('/auth/check');
+
+export interface AuthCheck { success: boolean; gate: boolean; authenticated: boolean; user?: AuthUser }
+/** Trạng thái cổng đăng nhập + phiên hiện tại. */
+export const checkAccess = () => apiFetch<AuthCheck>('/auth/check');
+
+/** Đăng nhập bằng tài khoản + mật khẩu → lưu token + user. Ném lỗi nếu sai. */
+export async function login(username: string, password: string): Promise<AuthUser> {
+  const res = await apiFetch<{ success: boolean; token?: string; user?: AuthUser; error?: string }>(
+    '/auth/login', { method: 'POST', body: JSON.stringify({ username: username.trim(), password }) }
+  );
+  if (!res.success || !res.token || !res.user) throw new Error(res.error || 'Đăng nhập thất bại');
+  if (typeof window !== 'undefined') {
+    window.localStorage.setItem(TOKEN_KEY, res.token);
+    window.localStorage.setItem(USER_KEY, JSON.stringify(res.user));
+  }
+  return res.user;
+}
 
 // ─── Fetch wrapper (no axios — avoids Node.js bundle issues in Next.js) ────
 
@@ -37,7 +59,15 @@ async function apiFetch<T = unknown>(path: string, init?: RequestInit): Promise<
     headers: { 'Content-Type': 'application/json', ...authHeaders(), ...((init?.headers as Record<string, string>) || {}) },
   });
   if (!res.ok) {
-    const body = await res.json().catch(() => ({})) as { error?: string };
+    const body = await res.json().catch(() => ({})) as { error?: string; needLogin?: boolean };
+    // Token hết hạn/không hợp lệ GIỮA CHỪNG (CHỈ khi đang có phiên) → xoá phiên + phát
+    // event để AccessGate hiện lại màn đăng nhập. KHÔNG reload() — reload gây VÒNG LẶP
+    // tải lại (mount → 401 → reload → mount → 401 …). Bỏ qua chính endpoint login.
+    if (res.status === 401 && body?.needLogin && path !== '/auth/login'
+        && typeof window !== 'undefined' && getToken()) {
+      clearAuth();
+      window.dispatchEvent(new Event('hussio-auth-expired'));
+    }
     throw new Error(body?.error || `HTTP ${res.status}`);
   }
   return res.json() as Promise<T>;
@@ -321,6 +351,85 @@ export interface PurchaseAdvisory {
 
 export const getPurchaseAdvisory = () =>
   apiFetch<{ success: boolean; data: PurchaseAdvisory | null; message?: string }>('/data/purchase-advisory').catch(() => null);
+
+// ════════════════════════════════════════════════════════
+// TỔNG QUAN KINH DOANH — Q-ERP console/* (Phase 2)
+// ════════════════════════════════════════════════════════
+
+export interface ShopRankRow {
+  shopName: string; sales: number; adsCost?: number;
+  grossProfit?: number; platform?: string; manager?: string;
+}
+export interface BusinessOverview {
+  scrapedAt: string;
+  revenueToday?: number; revenueYesterday?: number;
+  grossProfit?: number; grossMarginPct?: number; revenueChainPct?: number;
+  adsCost?: number; acosPct?: number; roas?: number;
+  backlog?: { purchase?: number; cs?: number; payment?: number };
+  orderExceptions?: { lateDelivery?: number; shipError?: number; refund?: number; wmsError?: number };
+  inventoryValue?: number;
+  shopRanking?: ShopRankRow[];
+  capturedEndpoints: string[];
+  raw?: Record<string, unknown>;
+  note?: string;
+}
+
+export const getBusinessOverview = () =>
+  apiFetch<{ success: boolean; data: BusinessOverview | null; message?: string }>('/data/business-overview').catch(() => null);
+
+export const scrapeOverviewNow = () =>
+  post<{ success: boolean; data?: BusinessOverview; error?: string }>('/data/scrape-overview');
+
+/** Dữ liệu thô console/* (đọc theo yêu cầu, không nằm trong payload mặc định) */
+export const getBusinessOverviewRaw = () =>
+  apiFetch<{ success: boolean; data: Record<string, unknown> | null; message?: string }>('/data/business-overview-raw').catch(() => null);
+
+// ════════════════════════════════════════════════════════
+// BỘ NÃO AI — bất thường + chẩn đoán + hành động hôm nay (Phase 7)
+// ════════════════════════════════════════════════════════
+
+export interface Anomaly {
+  id: string;
+  scope: 'kpi' | 'sku';
+  metric: string;
+  severity: 'high' | 'medium' | 'low';
+  direction: 'up' | 'down';
+  title: string;
+  detail: string;
+  value: number;
+  baseline: number;
+  zScore?: number;
+  productCode?: string;
+}
+export interface BrainAction { priority: number; action: string; why: string; impact: string }
+export interface BrainReport {
+  generatedAt: string;
+  dataAsOf: string;
+  provider: string;
+  health: 'critical' | 'attention' | 'stable';
+  diagnosis: string;
+  anomalies: Anomaly[];
+  actionsToday: BrainAction[];
+  watchList: string[];
+  kpi?: { stockValue: number; deadStockValue: number; lowStockCount: number; turnover: number; revenuePctTarget: number };
+}
+
+export const getAnomalies = () =>
+  apiFetch<{ success: boolean; data: Anomaly[] }>('/data/anomalies').catch(() => null);
+
+export const getBrain = () =>
+  apiFetch<{ success: boolean; data: BrainReport | null; message?: string }>('/data/brain').catch(() => null);
+
+export const generateBrain = () =>
+  post<{ success: boolean; data: BrainReport }>('/data/brain');
+
+// ─── Sức khỏe dữ liệu ─────────────────────────────────────
+export type HealthStatus = 'ok' | 'warn' | 'error';
+export interface HealthItem { key: string; label: string; status: HealthStatus; detail: string; lastUpdated?: string }
+export interface DataHealth { generatedAt: string; overall: HealthStatus; items: HealthItem[] }
+
+export const getDataHealth = () =>
+  apiFetch<{ success: boolean; data: DataHealth }>('/data/health').catch(() => null);
 
 // ════════════════════════════════════════════════════════
 // CHIẾN LƯỢC AI — Strategic Advisor Report

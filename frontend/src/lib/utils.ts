@@ -24,18 +24,15 @@ export function formatDate(date: Date | string): string {
 
 export function getToolLabel(toolName: string): string {
   const labels: Record<string, string> = {
-    get_inventory: 'Kiểm tra tồn kho',
-    get_low_stock_alert: 'Cảnh báo hàng thấp',
-    get_outbound_orders: 'Đơn xuất kho',
-    get_unshipped_orders: 'Đơn chờ xuất',
-    get_order_detail: 'Chi tiết đơn hàng',
-    create_outbound_order: 'Tạo đơn xuất kho',
-    cancel_order: 'Hủy đơn',
-    get_inbound_orders: 'Đơn nhập kho (ASN)',
-    create_inbound_order: 'Tạo phiếu nhập ASN',
-    get_products: 'Tìm sản phẩm',
-    get_warehouses: 'Danh sách kho',
-    get_carriers: 'Danh sách vận chuyển',
+    get_business_overview: 'Tổng quan kinh doanh',
+    detect_anomalies: 'Phát hiện bất thường',
+    get_history_trend: 'Xu hướng theo thời gian',
+    get_inventory_overview: 'Tổng quan tồn kho',
+    get_sku_stock: 'Tra cứu tồn theo mã',
+    get_purchase_advisory: 'Gợi ý nhập/xả hàng',
+    get_revenue_pl: 'Doanh thu & lời/lỗ',
+    simulate_purchase: 'Mô phỏng nhập hàng',
+    get_channel_dashboard: 'Số liệu kênh bán',
   };
   return labels[toolName] || toolName;
 }

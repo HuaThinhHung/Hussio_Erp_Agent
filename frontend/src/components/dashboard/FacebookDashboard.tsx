@@ -5,7 +5,7 @@ import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
 } from 'recharts';
 import {
-  TrendingUp, ShoppingBag, CalendarDays, Award, RefreshCw, FileSpreadsheet,
+  TrendingUp, ShoppingBag, CalendarDays, Award, RefreshCw, FileSpreadsheet, AlertTriangle, Inbox,
 } from 'lucide-react';
 import { getFacebookDashboard, FacebookDashboardData, FacebookMonthSummary } from '@/lib/api';
 import { cn } from '@/lib/utils';
@@ -35,6 +35,7 @@ export default function FacebookDashboard({ onViewRaw }: Props) {
     if (!quiet) setLoading(true);
     const res = await getFacebookDashboard();
     if (res?.success && res.data) {
+      setError(null);
       _fbCache = { data: res.data, ts: Date.now() };
       setData(res.data);
       if (activeMonth == null) setActiveMonth(res.data.current?.month ?? null);
@@ -65,8 +66,23 @@ export default function FacebookDashboard({ onViewRaw }: Props) {
   }, [data, activeMonth]);
 
   if (loading) return <ChannelDashboardSkeleton />;
-  if (error || !data)   return <div className="p-8 text-center text-rose-600">{error || 'Chưa có dữ liệu.'}</div>;
-  if (!shown)           return <div className="p-8 text-center text-navy-500">Chưa có data Facebook tháng nào.</div>;
+  if (error || !data) return (
+    <div className="bg-white border border-line rounded-md p-8 text-center">
+      <AlertTriangle strokeWidth={1.5} className="w-10 h-10 text-navy-300 mx-auto mb-3" />
+      <h3 className="text-sm font-bold font-display text-navy-800">Không tải được dashboard</h3>
+      <p className="text-[12px] text-navy-500 mt-1">{error || 'Chưa có dữ liệu.'}</p>
+      <button onClick={() => fetchData()} className="mt-4 text-[12px] font-medium text-navy-700 hover:text-navy-800 border border-line hover:border-navy-300 px-3 py-1.5 rounded-md transition-colors inline-flex items-center gap-1.5">
+        <RefreshCw strokeWidth={1.75} className="w-3.5 h-3.5" /> Tải lại
+      </button>
+    </div>
+  );
+  if (!shown) return (
+    <div className="bg-white border border-line rounded-md p-8 text-center">
+      <Inbox strokeWidth={1.5} className="w-10 h-10 text-navy-300 mx-auto mb-3" />
+      <h3 className="text-sm font-bold font-display text-navy-800">Chưa có dữ liệu</h3>
+      <p className="text-[12px] text-navy-500 mt-1">Chưa có data Facebook tháng nào.</p>
+    </div>
+  );
 
   const totalQty = shown.topProducts.reduce((s, p) => s + p.qty, 0);
   const totalTopRev = shown.topProducts.reduce((s, p) => s + p.revenue, 0);
@@ -81,7 +97,7 @@ export default function FacebookDashboard({ onViewRaw }: Props) {
         <div className="flex items-center gap-2 flex-wrap">
           <CalendarDays strokeWidth={1.75} className="w-4 h-4 text-navy-600" />
           <span className="text-[12px] text-navy-600 font-semibold">Tháng:</span>
-          <div className="flex gap-1">
+          <div className="flex flex-wrap gap-1">
             {data.allMonths.map((m) => (
               <button key={m.month}
                 onClick={() => setActiveMonth(m.month)}
@@ -128,14 +144,18 @@ export default function FacebookDashboard({ onViewRaw }: Props) {
       </div>
 
       {/* Daily chart */}
-      <div className="bg-white border border-line rounded-md p-4">
-        <h3 className="text-sm font-bold text-navy-800 mb-3">Doanh thu theo ngày · {shown.monthLabel}</h3>
+      <div className="glass-panel rounded-md p-4">
+        <h3 className="text-sm font-bold font-display text-navy-800 mb-3">Doanh thu theo ngày · {shown.monthLabel}</h3>
         <ResponsiveContainer width="100%" height={260}>
           <BarChart data={chartData} margin={{ top: 8, right: 16, left: -8, bottom: 4 }}>
-            <CartesianGrid strokeDasharray="3 3" stroke="#E5E7EB" />
-            <XAxis dataKey="day" tick={{ fontSize: 11, fill: '#475569' }} interval={0} />
-            <YAxis tick={{ fontSize: 11, fill: '#475569' }} tickFormatter={(v) => moneyShort(v as number)} width={70} />
-            <Tooltip formatter={(v: number) => `${numVN(v)} đ`} labelFormatter={(l) => `Ngày ${l}`} />
+            <CartesianGrid strokeDasharray="3 3" stroke="#EDE6D8" />
+            <XAxis dataKey="day" tick={{ fontSize: 11, fill: '#9fb0c7' }} interval={0} />
+            <YAxis tick={{ fontSize: 11, fill: '#9fb0c7' }} tickFormatter={(v) => moneyShort(v as number)} width={70} />
+            <Tooltip
+              formatter={(v: number) => `${numVN(v)} đ`}
+              labelFormatter={(l) => `Ngày ${l}`}
+              contentStyle={{ backgroundColor: '#fff', borderColor: '#E7E0D3', borderRadius: 8, fontSize: 12, boxShadow: '0 4px 14px rgba(27,42,65,0.10)' }}
+            />
             <Legend wrapperStyle={{ fontSize: 12 }} />
             <Bar dataKey="Doanh thu" fill="#1B2A41" radius={[2, 2, 0, 0]} />
           </BarChart>
@@ -144,76 +164,80 @@ export default function FacebookDashboard({ onViewRaw }: Props) {
 
       {/* Top SP + so sánh tháng */}
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
-        <div className="lg:col-span-3 bg-white border border-line rounded-md overflow-hidden">
+        <div className="lg:col-span-3 glass-panel rounded-md overflow-hidden">
           <div className="px-4 py-2.5 border-b border-line bg-cream/40">
-            <h3 className="text-sm font-bold text-navy-800">Top 10 sản phẩm · {shown.monthLabel} — kèm tồn kho</h3>
+            <h3 className="text-sm font-bold font-display text-navy-800">Top 10 sản phẩm · {shown.monthLabel} — kèm tồn kho</h3>
             <p className="text-[11px] text-navy-500 mt-0.5">Tồn = gộp mọi size/màu của mã gốc (Q-ERP) · <span className="text-rose-600 font-semibold">đỏ</span> = bán mạnh nhưng sắp hết (≤20 ngày)</p>
           </div>
-          <table className="w-full text-[12px]">
-            <thead className="bg-navy-50/40 text-navy-700">
-              <tr>
-                <th className="text-left px-3 py-2 font-semibold">#</th>
-                <th className="text-left px-3 py-2 font-semibold">Mã SP</th>
-                <th className="text-left px-3 py-2 font-semibold">Tên</th>
-                <th className="text-right px-3 py-2 font-semibold">SL bán</th>
-                <th className="text-right px-3 py-2 font-semibold">Doanh thu</th>
-                <th className="text-right px-3 py-2 font-semibold">Tồn còn</th>
-                <th className="text-right px-3 py-2 font-semibold">Còn (ngày)</th>
-              </tr>
-            </thead>
-            <tbody>
-              {shown.topProducts.map((p, i) => (
-                <tr key={`${p.sku}-${i}`} className="border-t border-line hover:bg-cream/50">
-                  <td className="px-3 py-1.5 font-bold text-navy-500">{i + 1}</td>
-                  <td className="px-3 py-1.5 font-mono text-navy-800 font-semibold">{p.sku}</td>
-                  <td className="px-3 py-1.5 text-navy-700 truncate max-w-[260px]" title={p.name}>{p.name}</td>
-                  <td className="px-3 py-1.5 text-right font-mono tabular-nums">{numVN(p.qty)}</td>
-                  <td className="px-3 py-1.5 text-right font-mono tabular-nums font-bold text-emerald-700">{moneyShort(p.revenue)}</td>
-                  <td className={cn('px-3 py-1.5 text-right font-mono tabular-nums', p.stockTag === 'low' ? 'text-rose-600 font-bold' : 'text-navy-700')}>
-                    {p.stockTag === 'none' || p.stockAvailable == null
-                      ? <span className="text-navy-300">—</span>
-                      : <>{numVN(p.stockAvailable)}{p.variantCount ? <span className="text-navy-400 font-normal"> ·{p.variantCount}</span> : null}</>}
-                  </td>
-                  <td className={cn('px-3 py-1.5 text-right font-mono tabular-nums', p.stockTag === 'low' ? 'text-rose-600 font-bold' : 'text-navy-600')}>
-                    {p.stockTag === 'none' || p.daysLeft == null
-                      ? <span className="text-navy-300">—</span>
-                      : (p.daysLeft >= 999 ? '∞' : numVN(p.daysLeft))}
-                  </td>
+          <div className="overflow-x-auto scrollbar-thin">
+            <table className="w-full text-[12px]">
+              <thead className="bg-navy-50/40 text-navy-700">
+                <tr>
+                  <th className="text-left px-3 py-2 font-semibold whitespace-nowrap">#</th>
+                  <th className="text-left px-3 py-2 font-semibold whitespace-nowrap">Mã SP</th>
+                  <th className="text-left px-3 py-2 font-semibold whitespace-nowrap">Tên</th>
+                  <th className="text-right px-3 py-2 font-semibold whitespace-nowrap">SL bán</th>
+                  <th className="text-right px-3 py-2 font-semibold whitespace-nowrap">Doanh thu</th>
+                  <th className="text-right px-3 py-2 font-semibold whitespace-nowrap">Tồn còn</th>
+                  <th className="text-right px-3 py-2 font-semibold whitespace-nowrap">Còn (ngày)</th>
                 </tr>
-              ))}
-              {shown.topProducts.length === 0 && (
-                <tr><td colSpan={7} className="px-3 py-6 text-center text-navy-500">Chưa có data SP cho tháng này.</td></tr>
-              )}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {shown.topProducts.map((p, i) => (
+                  <tr key={`${p.sku}-${i}`} className="border-t border-line hover:bg-cream/50">
+                    <td className="px-3 py-1.5 font-bold text-navy-500 whitespace-nowrap">{i + 1}</td>
+                    <td className="px-3 py-1.5 font-mono text-navy-800 font-semibold whitespace-nowrap">{p.sku}</td>
+                    <td className="px-3 py-1.5 text-navy-700 truncate max-w-[260px]" title={p.name}>{p.name}</td>
+                    <td className="px-3 py-1.5 text-right font-mono tabular-nums whitespace-nowrap">{numVN(p.qty)}</td>
+                    <td className="px-3 py-1.5 text-right font-mono tabular-nums font-bold text-emerald-700 whitespace-nowrap">{moneyShort(p.revenue)}</td>
+                    <td className={cn('px-3 py-1.5 text-right font-mono tabular-nums whitespace-nowrap', p.stockTag === 'low' ? 'text-rose-600 font-bold' : 'text-navy-700')}>
+                      {p.stockTag === 'none' || p.stockAvailable == null
+                        ? <span className="text-navy-300">—</span>
+                        : <>{numVN(p.stockAvailable)}{p.variantCount ? <span className="text-navy-400 font-normal"> ·{p.variantCount}</span> : null}</>}
+                    </td>
+                    <td className={cn('px-3 py-1.5 text-right font-mono tabular-nums whitespace-nowrap', p.stockTag === 'low' ? 'text-rose-600 font-bold' : 'text-navy-600')}>
+                      {p.stockTag === 'none' || p.daysLeft == null
+                        ? <span className="text-navy-300">—</span>
+                        : (p.daysLeft >= 999 ? '∞' : numVN(p.daysLeft))}
+                    </td>
+                  </tr>
+                ))}
+                {shown.topProducts.length === 0 && (
+                  <tr><td colSpan={7} className="px-3 py-6 text-center text-navy-500">Chưa có data SP cho tháng này.</td></tr>
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
 
-        <div className="lg:col-span-2 bg-white border border-line rounded-md overflow-hidden">
+        <div className="lg:col-span-2 glass-panel rounded-md overflow-hidden">
           <div className="px-4 py-2.5 border-b border-line bg-cream/40">
-            <h3 className="text-sm font-bold text-navy-800">So sánh tháng</h3>
+            <h3 className="text-sm font-bold font-display text-navy-800">So sánh tháng</h3>
           </div>
-          <table className="w-full text-[12px]">
-            <thead className="bg-navy-50/40 text-navy-700">
-              <tr>
-                <th className="text-left px-3 py-2 font-semibold">Tháng</th>
-                <th className="text-right px-3 py-2 font-semibold">Doanh thu</th>
-                <th className="text-right px-3 py-2 font-semibold">Avg/ngày</th>
-                <th className="text-right px-3 py-2 font-semibold">Ngày</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.allMonths.map((m) => (
-                <tr key={m.month} onClick={() => setActiveMonth(m.month)}
-                    className={cn('border-t border-line cursor-pointer hover:bg-cream/50 transition-colors',
-                                  m.month === shown.month && 'bg-navy-50/60')}>
-                  <td className="px-3 py-1.5 font-semibold text-navy-800">T{m.month}</td>
-                  <td className="px-3 py-1.5 text-right font-mono tabular-nums">{moneyShort(m.totalRevenue)}</td>
-                  <td className="px-3 py-1.5 text-right font-mono tabular-nums">{moneyShort(m.avgPerDay)}</td>
-                  <td className="px-3 py-1.5 text-right font-mono tabular-nums">{m.daysWithData}</td>
+          <div className="overflow-x-auto scrollbar-thin">
+            <table className="w-full text-[12px]">
+              <thead className="bg-navy-50/40 text-navy-700">
+                <tr>
+                  <th className="text-left px-3 py-2 font-semibold whitespace-nowrap">Tháng</th>
+                  <th className="text-right px-3 py-2 font-semibold whitespace-nowrap">Doanh thu</th>
+                  <th className="text-right px-3 py-2 font-semibold whitespace-nowrap">Avg/ngày</th>
+                  <th className="text-right px-3 py-2 font-semibold whitespace-nowrap">Ngày</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {data.allMonths.map((m) => (
+                  <tr key={m.month} onClick={() => setActiveMonth(m.month)}
+                      className={cn('border-t border-line cursor-pointer hover:bg-cream/50 transition-colors',
+                                    m.month === shown.month && 'bg-navy-50/60')}>
+                    <td className="px-3 py-1.5 font-semibold text-navy-800 whitespace-nowrap">T{m.month}</td>
+                    <td className="px-3 py-1.5 text-right font-mono tabular-nums whitespace-nowrap">{moneyShort(m.totalRevenue)}</td>
+                    <td className="px-3 py-1.5 text-right font-mono tabular-nums whitespace-nowrap">{moneyShort(m.avgPerDay)}</td>
+                    <td className="px-3 py-1.5 text-right font-mono tabular-nums whitespace-nowrap">{m.daysWithData}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       </div>
     </div>
@@ -224,7 +248,7 @@ function KpiCard({ icon, label, value, sub }: {
   icon: React.ReactNode; label: string; value: string; sub?: string;
 }) {
   return (
-    <div className="bg-white border border-line rounded-md p-4">
+    <div className="glass-panel rounded-md p-4">
       <div className="flex items-center gap-1.5 mb-2">
         {icon}
         <span className="text-[11px] font-semibold text-navy-600 uppercase tracking-wide">{label}</span>

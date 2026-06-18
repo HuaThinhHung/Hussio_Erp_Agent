@@ -143,3 +143,47 @@ body {
 .btn-navy:active, .btn-gold:active { transform: translateY(0); }
 .btn-outline { color: #27344c; border: 1px solid var(--line); background: #fff; border-radius: 8px; font-weight: 500; transition: all .18s; }
 .btn-outline:hover { border-color: #1B2A41; background: #FAF7F1; color: #1B2A41; }
+
+/* ════════════════════════════════════════════════════════════
+   NÂNG CẤP UI/UX (giữ brand navy/cream · Inter · không glow)
+   ════════════════════════════════════════════════════════════ */
+
+/* Cuộn mượt + bôi chọn theo brand */
+html { scroll-behavior: smooth; }
+::selection { background: rgba(27,42,65,0.92); color: #F4EFE6; }
+
+/* Số liệu CĂN CỘT ĐỀU (tabular figures) — dashboard tài chính dễ đọc, chuyên nghiệp */
+.font-display, table, .tnum, [class*="tabular"] { font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1, "cv01" 1; }
+
+/* Focus-visible — vòng nhấn navy gọn (a11y, chỉ hiện khi dùng bàn phím) */
+:where(a, button, input, textarea, select, summary, [tabindex]):focus-visible {
+  outline: 2px solid rgba(27,42,65,0.55);
+  outline-offset: 2px;
+}
+
+/* Card nhấc nhẹ khi rê (chỉ panel tương tác có .glass-panel-hover / .card-hover) */
+.glass-panel-hover, .card-hover { transition: box-shadow .2s, border-color .2s, transform .2s; }
+.glass-panel-hover:hover, .card-hover:hover {
+  box-shadow: 0 2px 6px rgba(27,42,65,0.07), 0 12px 30px rgba(27,42,65,0.10);
+  transform: translateY(-2px);
+}
+
+/* Vào trang XẾP TẦNG (staggered entry) — opt-in qua .stagger-in trên container */
+.stagger-in > * { opacity: 0; animation: fadeSlideIn .44s cubic-bezier(.22,.68,0,1.04) forwards; }
+.stagger-in > *:nth-child(1) { animation-delay: .03s }
+.stagger-in > *:nth-child(2) { animation-delay: .08s }
+.stagger-in > *:nth-child(3) { animation-delay: .13s }
+.stagger-in > *:nth-child(4) { animation-delay: .18s }
+.stagger-in > *:nth-child(5) { animation-delay: .23s }
+.stagger-in > *:nth-child(6) { animation-delay: .28s }
+.stagger-in > *:nth-child(7) { animation-delay: .33s }
+.stagger-in > *:nth-child(8) { animation-delay: .38s }
+
+/* Tôn trọng người tắt hiệu ứng (an toàn tiền đình) */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .001ms !important; animation-iteration-count: 1 !important;
+    transition-duration: .001ms !important; scroll-behavior: auto !important;
+  }
+  .stagger-in > * { opacity: 1; }
+}

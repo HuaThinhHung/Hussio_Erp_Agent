@@ -1,3 +1,4 @@
+// Tài khoản Q-ERP chính: Mr Hưng (đổi từ TAN_MT ngày 2026-06-18 — nhiều module hơn: Purchase/Finance/Ads/GWMS/Settlement/Tool)
 import './loadEnv';
 import express from 'express';
 import cors from 'cors';
@@ -13,6 +14,7 @@ import { errorHandler, notFound } from './middlewares/errorHandler';
 import { startScheduler } from './jobs/scheduler';
 import { startTelegramBot } from './lib/telegramBot';
 import { providerInfo } from './services/llmProvider';
+import { authEnabled, verifyCredentials, verifyToken, issueToken, tokenFromHeaders } from './lib/auth';
 import { logger } from './lib/logger';
 
 const app = express();
@@ -63,17 +65,28 @@ const limiter = rateLimit({
 });
 app.use('/api/', limiter);
 
-// ============ Khoá truy cập (opt-in) ============
-// Đặt APP_ACCESS_CODE trong .env để bật. Trống = không khoá (mặc định).
-// Yêu cầu header 'x-access-code' khớp; bỏ qua /status (chỉ là cờ cấu hình) & webhook (token riêng).
-// ⚠️ Đổi APP_ACCESS_CODE cần khởi động lại backend (env chỉ đọc lúc khởi động).
-const ACCESS_CODE = (process.env.APP_ACCESS_CODE || '').trim();
+// Rate limit CHẶT cho đăng nhập — chống dò mật khẩu (brute-force)
+const loginLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 10, // tối đa 10 lần thử/phút/IP
+  message: { success: false, error: 'Quá nhiều lần đăng nhập. Vui lòng thử lại sau 1 phút.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+// ============ Đăng nhập tài khoản (admin · ceo) ============
+// 2 tài khoản cố định + mật khẩu (lib/auth.ts, cấu hình qua .env). Đăng nhập đúng
+// → token ký HMAC; mọi request /api phải kèm token (header x-auth-token / Bearer).
+// Bỏ qua: /status (cờ cấu hình), webhook (token riêng), /auth/login & /auth/check.
+// ⚠️ Đổi AUTH_* cần khởi động lại backend (env chỉ đọc lúc khởi động).
+const AUTH_ON = authEnabled();
+const AUTH_SKIP = new Set(['/status', '/data/sheet-webhook', '/auth/login', '/auth/check']);
 app.use('/api', (req, res, next) => {
-  if (!ACCESS_CODE) return next();
-  if (req.path === '/status' || req.path === '/data/sheet-webhook') return next();
-  const code = (req.header('x-access-code') || (req.query.code as string) || '').trim();
-  if (code && code === ACCESS_CODE) return next();
-  return res.status(401).json({ success: false, error: 'Cần mã truy cập', needCode: true });
+  if (!AUTH_ON) return next();
+  if (AUTH_SKIP.has(req.path)) return next();
+  const token = tokenFromHeaders({ 'x-auth-token': req.header('x-auth-token'), authorization: req.header('authorization') });
+  if (token && verifyToken(token)) return next();
+  return res.status(401).json({ success: false, error: 'Cần đăng nhập', needLogin: true });
 });
 
 // ============ Routes ============
@@ -106,9 +119,24 @@ app.get('/api/status', (_req, res) => {
   });
 });
 
-// Kiểm tra mã truy cập: nếu gate bật & code sai → middleware trên đã trả 401 trước khi tới đây
-app.get('/api/auth/check', (_req, res) => {
-  res.json({ success: true, gate: !!ACCESS_CODE });
+// POST /api/auth/login — đăng nhập bằng tài khoản + mật khẩu → token phiên
+app.post('/api/auth/login', loginLimiter, (req, res) => {
+  const { username, password } = (req.body || {}) as { username?: string; password?: string };
+  const user = verifyCredentials(username || '', password || '');
+  if (!user) {
+    return res.status(401).json({ success: false, error: 'Sai tài khoản hoặc mật khẩu' });
+  }
+  const token = issueToken(user);
+  logger.info(`[Auth] Đăng nhập: ${user.username} (${user.role})`);
+  return res.json({ success: true, token, user });
+});
+
+// GET /api/auth/check — trạng thái cổng + phiên hiện tại (đọc token nếu có)
+app.get('/api/auth/check', (req, res) => {
+  if (!AUTH_ON) return res.json({ success: true, gate: false, authenticated: true });
+  const token = tokenFromHeaders({ 'x-auth-token': req.header('x-auth-token'), authorization: req.header('authorization') });
+  const user = token ? verifyToken(token) : null;
+  return res.json({ success: true, gate: true, authenticated: !!user, user: user || undefined });
 });
 
 app.use('/api/chat', chatRoutes);

@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { getInventoryFull, AnalysisItem, StockTag } from '@/lib/api';
-import { Search, AlertTriangle, PackageX, Sparkles, Boxes } from 'lucide-react';
+import { Search, AlertTriangle, PackageX, Sparkles, Boxes, X } from 'lucide-react';
 import QerpConnect from './QerpConnect';
 import { cn } from '@/lib/utils';
 
@@ -71,7 +71,7 @@ export default function InventoryTab({ onAskAI, onInventoryLoaded, searchFilter,
   });
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <QerpConnect onScraped={() => fetchStock(true)} />
 
       {/* Tìm kiếm + lọc */}
@@ -86,7 +86,7 @@ export default function InventoryTab({ onAskAI, onInventoryLoaded, searchFilter,
             className="w-full bg-white border border-line focus:border-navy-800 rounded-md pl-9 pr-8 py-2 text-sm text-charcoal placeholder-navy-300 outline-none transition-all focus:ring-2 focus:ring-navy-800/10"
           />
           {searchFilter && (
-            <button onClick={() => setSearchFilter('')} className="absolute right-3 top-2.5 text-navy-300 hover:text-navy-800">✕</button>
+            <button onClick={() => setSearchFilter('')} aria-label="Xóa tìm kiếm" className="absolute right-3 top-2.5 text-navy-500 hover:text-navy-800 transition-colors"><X strokeWidth={1.75} className="w-4 h-4" /></button>
           )}
         </div>
 
@@ -103,7 +103,8 @@ export default function InventoryTab({ onAskAI, onInventoryLoaded, searchFilter,
 
       {/* Bảng tồn kho */}
       <div className="glass-panel overflow-hidden">
-        <div className="overflow-x-auto max-h-[calc(100vh-300px)] overflow-y-auto scrollbar-thin">
+        {/* ── Desktop: bảng ──────────────────────────────── */}
+        <div className="hidden md:block overflow-x-auto max-h-[calc(100dvh-300px)] overflow-y-auto scrollbar-thin">
           <table className="w-full text-left border-collapse">
             <thead className="sticky top-0 z-10">
               <tr className="bg-cream border-b border-line">
@@ -176,6 +177,74 @@ export default function InventoryTab({ onAskAI, onInventoryLoaded, searchFilter,
               )}
             </tbody>
           </table>
+        </div>
+
+        {/* ── Mobile: thẻ xếp dọc ────────────────────────── */}
+        <div className="md:hidden divide-y divide-line max-h-[calc(100dvh-280px)] overflow-y-auto scrollbar-thin">
+          {loading ? (
+            Array.from({ length: 6 }).map((_, i) => (
+              <div key={i} className="p-4 space-y-2">
+                <div className="skeleton h-4 w-44" />
+                <div className="skeleton h-3 w-24" />
+                <div className="skeleton h-9 w-full rounded-md" />
+              </div>
+            ))
+          ) : !hasData ? (
+            <div className="text-center py-12 px-5 text-sm text-navy-600">
+              <Boxes strokeWidth={1.25} className="w-8 h-8 mx-auto mb-2 text-navy-200" />
+              Chưa có dữ liệu tồn kho. Dùng thanh phía trên: <strong>Đăng nhập Q-ERP</strong> rồi <strong>Quét ngay</strong>.
+            </div>
+          ) : filtered.length === 0 ? (
+            <div className="text-center py-12 px-5 text-sm text-navy-600">
+              <PackageX strokeWidth={1.25} className="w-8 h-8 mx-auto mb-2 text-navy-200" />
+              Không có sản phẩm khớp điều kiện.
+            </div>
+          ) : (
+            filtered.slice(0, 600).map((it, idx) => {
+              const isCritical = it.availableQty <= 0;
+              const isLow = it.tag === 'low';
+              return (
+                <div key={it.productCode + idx} className="p-4 active:bg-cream/60">
+                  <div className="flex items-start justify-between gap-2 mb-3">
+                    <div className="min-w-0">
+                      <div className="text-navy-800 text-sm font-semibold leading-snug truncate" title={it.productName}>{it.productName}</div>
+                      <div className="flex flex-wrap items-center gap-2 mt-1">
+                        <span className="text-[11px] text-navy-600 bg-cream border border-line px-2 py-0.5 rounded">{it.productCode}</span>
+                        {(it.color || it.size) && (
+                          <span className="text-[11px] text-navy-500">{[it.color, it.size].filter(Boolean).join(' · ')}</span>
+                        )}
+                      </div>
+                    </div>
+                    <span className={cn('shrink-0 text-[10px] font-bold px-2 py-0.5 rounded-full', TAG_META[it.tag].cls)}>{TAG_META[it.tag].label}</span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2 text-center mb-3">
+                    <div className="bg-cream/60 rounded-md py-1.5 px-1">
+                      <div className="text-[10px] text-navy-500">Tồn / Khả dụng</div>
+                      <div className="text-sm font-bold leading-tight mt-0.5">
+                        <span className="text-navy-800">{numVN(it.totalQty)}</span>
+                        <span className="text-navy-300"> / </span>
+                        <span className={cn(isCritical ? 'text-rose-600' : isLow ? 'text-amber-600' : 'text-emerald-600')}>{numVN(it.availableQty)}</span>
+                      </div>
+                      {it.onwayQty > 0 && <div className="text-[10px] text-sky-700">+{numVN(it.onwayQty)} về</div>}
+                    </div>
+                    <div className="bg-cream/60 rounded-md py-1.5 px-1">
+                      <div className="text-[10px] text-navy-500">Bán/ngày</div>
+                      <div className="text-sm font-semibold text-navy-700 mt-0.5">{it.avgDailySales ? it.avgDailySales.toFixed(1) : '0'}</div>
+                    </div>
+                    <div className="bg-cream/60 rounded-md py-1.5 px-1">
+                      <div className="text-[10px] text-navy-500">Còn bán</div>
+                      <div className="text-sm font-semibold text-navy-600 mt-0.5">{fmtDays(it.daysLeft)}</div>
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => onAskAI(`Phân tích tồn kho & kế hoạch nhập cho mã ${it.productCode} (${it.productName}): tồn ${it.availableQty}, bán ${it.avgDailySales.toFixed(1)}/ngày, còn ~${Math.round(it.daysLeft)} ngày.`)}
+                    className="w-full inline-flex items-center justify-center gap-1.5 text-[12px] text-navy-700 border border-line hover:border-navy-800 bg-white hover:bg-navy-800 hover:text-white px-3 py-2 rounded-md transition-all font-semibold">
+                    <Sparkles strokeWidth={1.75} className="w-3.5 h-3.5" /> Hỏi AI về mã này
+                  </button>
+                </div>
+              );
+            })
+          )}
         </div>
 
         <div className="bg-cream border-t border-line px-5 py-3 flex justify-between items-center text-xs text-navy-600">

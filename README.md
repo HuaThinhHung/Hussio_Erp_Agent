@@ -6,7 +6,7 @@ Hệ thống **quét kho Q-ERP mỗi sáng**, **đọc doanh thu từ Google She
 > Mục tiêu: Ban Giám Đốc không cần mở Q-ERP hay Google Sheet — chỉ cần mở Dashboard hoặc Telegram là biết _điều gì đang xảy ra · cần chú ý gì · nên hành động gì_.
 
 > 📘 Tài liệu kiến trúc đầy đủ (cấu trúc thư mục, endpoint, env, cron, tool AI): xem **[CLAUDE.md](./CLAUDE.md)**.
-> 🛠 Hướng dẫn cài đặt từ đầu: **[SETUP_GUIDE.md](./SETUP_GUIDE.md)** · Đưa lên tên miền: **[TRIEN-KHAI-TEN-MIEN.md](./TRIEN-KHAI-TEN-MIEN.md)** · Hướng dẫn cho sếp & nhân viên: **[HUONG_DAN.md](./HUONG_DAN.md)**.
+> 🛠 Hướng dẫn cài đặt · vận hành · triển khai tên miền · chuyển máy: xem **[HUONG-DAN.md](./HUONG-DAN.md)**.
 
 ---
 

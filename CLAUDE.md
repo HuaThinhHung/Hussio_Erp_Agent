@@ -32,20 +32,29 @@ hussio-erp-agent/
 │   ├── .env                          ← credentials (gitignored)
 │   ├── data/snapshots/YYYY-MM-DD.json← snapshot tồn kho + doanh thu theo ngày
 │   ├── src/
-│   │   ├── server.ts                 ← Express entry (CORS dev, cổng mã truy cập x-access-code)
+│   │   ├── server.ts                 ← Express entry (CORS dev, đăng nhập tài khoản admin/ceo + token phiên)
 │   │   ├── lib/
 │   │   │   ├── qerpScraper.ts         ← Playwright scrape tồn kho + phân loại hot/new/slow/low + vốn đọng
+│   │   │   ├── qerpModuleScraper.ts    ← KHUNG đa-module: interceptEndpoints() + scrapePaginated() (tái dùng login/profile)
+│   │   │   ├── qerpConsoleScraper.ts   ← Phase 2: quét tổng quan KD từ console/* → BusinessOverview
+│   │   │   ├── qerpLock.ts             ← Khoá DÙNG CHUNG: chống mở 2 Chrome profile đồng thời (cron vs route)
+│   │   │   ├── categoryClassifier.ts   ← Suy nhóm hàng (sơ mi/quần/polo…) từ productName (category Q-ERP rỗng)
 │   │   │   ├── sheetClient.ts         ← Đọc Google Sheet: doanh thu, P&L, xu hướng tháng (YoY 2025)
 │   │   │   ├── telegramBot.ts         ← Bot polling + báo cáo trực tiếp (đa chat)
 │   │   │   └── logger.ts              ← Winston logger
-│   │   ├── tools/dataTools.ts         ← 4 Claude tool đọc DỮ LIỆU THẬT (snapshot + sheet + advisor)
+│   │   ├── tools/dataTools.ts         ← 7 Claude tool đọc DỮ LIỆU THẬT (console + bất thường + xu hướng + snapshot + sheet + advisor)
 │   │   ├── services/
-│   │   │   ├── strategyBrain.ts        ← "SKILL" kiến thức ngành thời trang + khung tư duy 4 bước (nạp vào chat & COO)
+│   │   │   ├── strategyBrain.ts        ← "SKILL" kiến thức ngành + khung tư duy 4 bước + kỷ luật chẩn đoán/dự báo/what-if
 │   │   │   ├── agentService.ts        ← runAgent() + runAgentStream() — vòng lặp tool-use (dùng strategyBrain)
 │   │   │   ├── analysisService.ts     ← AI COO viết phân tích/khuyến nghị (1 lần gọi, ngữ cảnh thật + strategyBrain)
 │   │   │   ├── advisorService.ts      ← Gợi ý nhập/xả bằng CÔNG THỨC (không cần AI credit)
+│   │   │   ├── historyService.ts       ← Phase 7: chuỗi thời gian + delta SKU từ lịch sử snapshot (nền dự báo/bất thường)
+│   │   │   ├── anomalyService.ts       ← Phase 7: phát hiện bất thường z-score (KPI + SKU) bằng công thức
+│   │   │   ├── brainService.ts         ← Phase 7: BỘ NÃO AI — chẩn đoán cross-module + "hành động hôm nay" (LLM) → snapshot.brain
+│   │   │   ├── dataHealthService.ts     ← Sức khỏe dữ liệu: tự bắt số liệu cũ/đứng/đứt + cảnh báo Telegram
+│   │   │   ├── scenarioService.ts       ← Mô phỏng what-if nhập hàng (công thức) → tool simulate_purchase
 │   │   │   ├── collectService.ts      ← collectAll(): scrape + đọc sheet → lưu snapshot
-│   │   │   ├── storageService.ts      ← Đọc/ghi snapshot ngày (+ getLatestInventorySnapshot bỏ qua ngày rỗng)
+│   │   │   ├── storageService.ts      ← Đọc/ghi snapshot ngày (+ getLatest{Inventory,Business,Brain}Snapshot)
 │   │   │   └── qerpLoginService.ts    ← Mở cửa sổ đăng nhập Q-ERP từ nút trên web (không cần terminal)
 │   │   ├── controllers/chatController.ts ← /api/chat + /api/chat/stream (SSE)
 │   │   ├── routes/
@@ -67,15 +76,15 @@ hussio-erp-agent/
 │       ├── app/layout.tsx · globals.css
 │       ├── components/
 │       │   ├── chat/                 ← ChatMessage, ChatInput
-│       │   ├── dashboard/            ← DashboardTab, AnalysisTab, AdvisorTab, InventoryTab
-│       │   └── ui/                   ← Sidebar, AccessGate (màn đăng nhập mã)
+│       │   ├── dashboard/            ← DashboardTab, TrendSection (biểu đồ xu hướng kho — recharts), BusinessOverviewTab, AiBrainTab, AnalysisTab, AdvisorTab, InventoryTab, StrategyTab, ChannelReportTab — bảng lớn tự đổi sang THẺ trên mobile (md:hidden)
+│       │   └── ui/                   ← Sidebar, AccessGate (màn đăng nhập), Logo
 │       ├── hooks/useChat.ts          ← Chat state + map lỗi thân thiện
 │       ├── lib/api.ts                ← Gọi backend (same-origin /api)
 │       └── types/index.ts
 ├── start.bat / stop.bat              ← khởi động / tắt cả 2 server (Windows)
 ├── start-prod.bat                    ← chạy chế độ production (build + node)
 ├── deploy-online.bat / .cjs          ← đưa app ra internet (Cloudflare quick tunnel) + tự gửi link Telegram
-└── SETUP_GUIDE.md / TRIEN-KHAI-TEN-MIEN.md / cho-sep-xem-online.bat
+└── HUONG-DAN.md (cài đặt·vận hành·triển khai) / cho-sep-xem-online.bat
 ```
 
 ## Pipeline dữ liệu
@@ -84,14 +93,19 @@ hussio-erp-agent/
 2. **Snapshot tồn kho** gồm: SKU, tồn khả dụng/đang về, **tốc độ bán 30 ngày**, **số ngày bán còn lại**, **tuổi tồn kho**, **giá vốn**, **giá trị tồn (vốn đọng)**, và nhãn phân loại `hot | new | slow | low | normal`.
 3. **Dashboard** đọc từ `/api/data/*` (snapshot + sheet) — **không** gọi API trả phí.
 
-## AI Agent — 4 tool đọc dữ liệu THẬT (`tools/dataTools.ts`)
+## AI Agent — 9 tool đọc dữ liệu THẬT (`tools/dataTools.ts`)
 
 | Tool                     | Nguồn                       | Mô tả                                                                       |
 | ------------------------ | --------------------------- | --------------------------------------------------------------------------- |
+| `get_business_overview`  | Q-ERP console scrape        | Tổng quan KD realtime: doanh số hôm nay/cùng kỳ · lãi gộp · ads/ROAS · top shop · tồn đọng |
+| `detect_anomalies`       | lịch sử snapshot (z-score)  | Bất thường: vốn đọng tăng vọt · SKU sắp cháy · doanh thu/ngày tụt · mã mới ế |
+| `get_history_trend`      | lịch sử snapshot            | Xu hướng KPI kho + doanh thu theo NGÀY (tăng/giảm theo thời gian)            |
 | `get_inventory_overview` | snapshot scrape             | Tổng quan kho + top: bán chạy / cần nhập gấp / vốn đọng / hàng mới (rút gọn) |
 | `get_sku_stock`          | snapshot scrape             | Tra cứu tồn theo mã/tên (khớp 1 phần) + tổng gộp biến thể                    |
 | `get_purchase_advisory`  | advisorService (công thức)  | Khuyến nghị BUY/LIQUIDATE + KPI vòng quay kho, vốn đọng                      |
 | `get_revenue_pl`         | Google Sheet                | Doanh thu theo kênh + lời/lỗ tạm tính + xu hướng nhiều tháng (YoY 2025)      |
+| `simulate_purchase`      | snapshot + công thức        | Mô phỏng what-if nhập hàng: kịp trước cháy hàng? · vốn cần · trữ đủ mấy ngày |
+| `get_channel_dashboard`  | Google Sheet kênh           | Số 1 kênh (web/shopee/tiktok/facebook) tháng này: mục tiêu vs thực + chỉ số riêng |
 
 > Tool trả về **gọn** (KPI + top-list) để prompt Claude rẻ token. Chat web (`/api/chat`) và Telegram (`@bot <câu hỏi>`) đều dùng chung `agentService`.
 
@@ -108,6 +122,14 @@ GET    /api/data/latest               ← snapshot mới nhất (doanh thu + t�
 GET    /api/data/inventory-analysis   ← phân loại hàng (hot/new/slow/low + vốn đọng)
 GET    /api/data/inventory-full       ← toàn bộ SKU (rút gọn) từ snapshot gần nhất
 GET    /api/data/inventory-trend?days=60 ← xu hướng giá trị tồn / vốn đọng / sắp hết
+GET    /api/data/business-overview    ← tổng quan KD (console/*): doanh số · lãi gộp · ads/ROAS · top shop
+POST   /api/data/scrape-overview      ← quét tổng quan KD ngay (console/*)
+GET    /api/data/business-overview-raw ← dữ liệu thô console/* (đọc file, theo yêu cầu)
+GET    /api/data/health               ← sức khỏe dữ liệu (độ tươi · doanh thu đứng số · đứt quãng · console/brain)
+GET    /api/data/simulate-purchase     ← mô phỏng what-if nhập hàng (?query=&qty=&leadDays=)
+GET    /api/data/anomalies            ← bất thường so lịch sử (z-score, công thức)
+GET    /api/data/brain                ← báo cáo Bộ não AI đã lưu (chẩn đoán + hành động)
+POST   /api/data/brain                ← sinh báo cáo Bộ não AI (LLM) → lưu snapshot
 GET    /api/data/purchase-advisory    ← gợi ý nhập/xả (công thức)
 GET    /api/data/revenue              ← doanh thu LIVE từ Google Sheet
 GET    /api/data/pl?month=5           ← lời/lỗ từng kênh
@@ -177,7 +199,9 @@ SHEET_WEBHOOK_SECRET         ← token bảo vệ /api/data/sheet-webhook
 ADVISOR_LEAD_TIME_DAYS · ADVISOR_SAFETY_DAYS · ADVISOR_TARGET_COVER_DAYS · ADVISOR_DEAD_AGE_DAYS
 
 # App / server
-PORT=3001 · FRONTEND_URL · APP_ACCESS_CODE (mật khẩu chung mở web) · LOG_LEVEL · NODE_ENV
+PORT=3001 · FRONTEND_URL · LOG_LEVEL · NODE_ENV
+# Đăng nhập web (2 tài khoản admin·ceo — lib/auth.ts)
+AUTH_USERS=admin,ceo · AUTH_PASSWORD (mặc định hussio2026; để rỗng = tắt đăng nhập) · AUTH_PASSWORD_ADMIN/CEO (riêng từng người) · AUTH_SECRET (≥32 ký tự ngẫu nhiên ký token; trống → secret tạm/khởi động). APP_ACCESS_CODE đã bỏ.
 ```
 
 > `QERP_PARTNER_KEY` / `QERP_CUSTOMER_CODE` / `QERP_BASE_URL` chỉ còn dùng cho **cờ trạng thái** ở `/api/status` (di sản thời API trả phí — hệ thống không còn gọi API Glink).

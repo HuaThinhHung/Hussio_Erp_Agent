@@ -191,7 +191,8 @@ function AdvisorTable({ title, subtitle, icon, accent, items, mode }: {
       {items.length === 0 ? (
         <div className="py-8 text-center text-sm text-navy-500">Không có mã nào trong nhóm này — kho đang ổn.</div>
       ) : (
-        <div className="overflow-x-auto max-h-[440px] overflow-y-auto scrollbar-thin -mx-1 px-1">
+        <>
+        <div className="hidden md:block overflow-x-auto max-h-[440px] overflow-y-auto scrollbar-thin -mx-1 px-1">
           <table className="w-full text-left border-collapse">
             <thead className="sticky top-0 bg-white z-10">
               <tr className="border-b border-line text-[11px] text-navy-500">
@@ -237,10 +238,53 @@ function AdvisorTable({ title, subtitle, icon, accent, items, mode }: {
             </tbody>
           </table>
         </div>
+
+        {/* ── Mobile: thẻ xếp dọc ────────────────────────── */}
+        <div className="md:hidden space-y-2.5 max-h-[460px] overflow-y-auto scrollbar-thin -mx-1 px-1">
+          {items.map((it, idx) => (
+            <div key={it.productCode + idx} className="border border-line rounded-lg p-3 bg-white active:bg-cream/50">
+              <div className="flex items-start justify-between gap-2 mb-2">
+                <div className="min-w-0">
+                  <div className="font-semibold text-navy-800 text-[13px]">{it.productCode}</div>
+                  <div className="text-[12px] text-navy-500 truncate" title={it.productName}>{it.productName}</div>
+                </div>
+                <span className={cn('shrink-0 text-[10px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap', ACTION_META[it.action].cls)}>
+                  {ACTION_META[it.action].label}
+                </span>
+              </div>
+              <div className="grid grid-cols-4 gap-1.5 text-center mb-2">
+                {mode === 'buy' ? (
+                  <>
+                    <CardStat label="Tồn" value={numVN(it.availableQty)} cls={it.availableQty <= 0 ? 'text-rose-600' : 'text-navy-800'} />
+                    <CardStat label="Bán/ngày" value={it.avgDailySales.toFixed(1)} />
+                    <CardStat label="Còn" value={fmtDays(it.daysLeft)} cls="text-amber-600" />
+                    <CardStat label="SL nhập" value={numVN(it.suggestedQty)} cls="text-emerald-700" />
+                  </>
+                ) : (
+                  <>
+                    <CardStat label="Tồn" value={numVN(it.availableQty)} />
+                    <CardStat label="Vốn đọng" value={vndShort(it.stockValue)} cls="text-rose-600" />
+                    <CardStat label="Tuổi" value={it.ageDays ? `${numVN(it.ageDays)}N` : '—'} />
+                    <div />
+                  </>
+                )}
+              </div>
+              <p className="text-[12px] text-navy-600 leading-snug">{it.reason}</p>
+            </div>
+          ))}
+        </div>
+        </>
       )}
     </div>
   );
 }
+
+const CardStat = ({ label, value, cls }: { label: string; value: string; cls?: string }) => (
+  <div className="bg-cream/60 rounded-md py-1.5 px-1">
+    <div className="text-[9px] text-navy-500 leading-tight">{label}</div>
+    <div className={cn('text-[13px] font-bold leading-tight mt-0.5', cls ?? 'text-navy-700')}>{value}</div>
+  </div>
+);
 
 const Th = ({ children }: { children: React.ReactNode }) => <th className="py-2 px-2 font-semibold text-right whitespace-nowrap">{children}</th>;
 const Td = ({ children, strong, className }: { children: React.ReactNode; strong?: boolean; className?: string }) => (

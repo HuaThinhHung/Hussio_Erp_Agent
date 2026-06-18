@@ -9,7 +9,8 @@
     "start": "node dist/server.js",
     "lint": "eslint src --ext .ts",
     "qerp:login": "ts-node --transpile-only src/scripts/qerpLogin.ts",
-    "qerp:scrape": "ts-node --transpile-only src/scripts/qerpScrape.ts"
+    "qerp:scrape": "ts-node --transpile-only src/scripts/qerpScrape.ts",
+    "qerp:recon-purchase": "ts-node --transpile-only src/scripts/reconPurchase.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.24.0",

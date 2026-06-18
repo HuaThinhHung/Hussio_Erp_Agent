@@ -96,16 +96,93 @@ export interface AiAnalysis {
   generatedAt:     string;
 }
 
+/** 1 dòng xếp hạng shop (console/get/ranking/shop/data) */
+export interface ShopRankRow {
+  shopName:     string;
+  sales:        number;
+  adsCost?:     number;
+  grossProfit?: number;
+  platform?:    string;
+  manager?:     string;
+}
+
+/**
+ * Tổng quan kinh doanh — số TỔNG HỢP từ các endpoint console/* của Q-ERP
+ * (Phase 2). Trường chuẩn hoá best-effort; `raw` giữ response gốc để hiển
+ * thị fallback + tinh chỉnh ánh xạ.
+ */
+export interface BusinessOverview {
+  scrapedAt:         string;
+  revenueToday?:     number;   // doanh số hôm nay
+  revenueYesterday?: number;   // doanh số hôm qua
+  grossProfit?:      number;   // lãi gộp
+  grossMarginPct?:   number;   // tỷ suất lãi gộp (%)
+  revenueChainPct?:  number;   // so cùng kỳ / liền kề (%)
+  adsCost?:          number;   // chi phí quảng cáo
+  acosPct?:          number;   // ACOS (%)
+  roas?:             number;   // doanh thu / chi phí ads
+  backlog?:          { purchase?: number; cs?: number; payment?: number };
+  orderExceptions?:  { lateDelivery?: number; shipError?: number; refund?: number; wmsError?: number };
+  inventoryValue?:   number;   // tổng giá trị tồn (console)
+  shopRanking?:      ShopRankRow[];
+  capturedEndpoints: string[]; // các /biz/ path đã bắt được
+  raw?:              Record<string, unknown>; // response gốc (console/* nhẹ)
+  note?:             string;
+}
+
+// ─── Bộ não AI (Phase 7): bất thường + chẩn đoán + hành động ─────
+
+/** 1 bất thường phát hiện được khi so lịch sử snapshot (anomalyService) */
+export interface Anomaly {
+  id:         string;                       // khoá gạn trùng (metric/sku + hướng)
+  scope:      'kpi' | 'sku';
+  metric:     string;                       // deadStockValue | lowStockCount | revenueDay | sku:available ...
+  severity:   'high' | 'medium' | 'low';
+  direction:  'up' | 'down';
+  title:      string;
+  detail:     string;
+  value:      number;                       // giá trị hiện tại
+  baseline:   number;                       // trung bình nền
+  zScore?:    number;
+  productCode?: string;
+}
+
+/** 1 việc nên làm hôm nay (brainService) */
+export interface BrainAction {
+  priority:   number;
+  action:     string;
+  why:        string;
+  impact:     string;
+}
+
+/** Báo cáo "Bộ não AI" — chẩn đoán cross-module + hành động hôm nay */
+export interface BrainReport {
+  generatedAt:  string;
+  dataAsOf:     string;            // ngày snapshot dùng để phân tích
+  provider:     string;            // gemini | claude
+  health:       'critical' | 'attention' | 'stable';
+  diagnosis:    string;            // chẩn đoán gốc rễ (nối nhiều nguồn)
+  anomalies:    Anomaly[];         // tín hiệu bất thường (tính bằng công thức)
+  actionsToday: BrainAction[];     // việc nên làm, xếp theo tác động
+  watchList:    string[];          // cần theo dõi
+  kpi?: {
+    stockValue: number; deadStockValue: number; lowStockCount: number;
+    turnover: number; revenuePctTarget: number;
+  };
+}
+
 export interface DaySnapshot {
   date:       string;   // YYYY-MM-DD (Asia/Ho_Chi_Minh)
   scrapedAt:  string;   // ISO timestamp
   revenue?:   RevenueData;
   inventory?: InventoryData;
+  business?:  BusinessOverview;  // tổng quan KD từ console/* (Phase 2)
   cost?:      CostData;
   ai?:        AiAnalysis;
+  brain?:     BrainReport;       // bộ não AI (Phase 7)
   strategy?:  unknown;  // StrategyReport — import lazy để tránh circular
   /** Cờ cho biết phần nào thu thập thành công */
-  collected:  { revenue: boolean; inventory: boolean; cost: boolean };
+  collected:  { revenue: boolean; inventory: boolean; cost: boolean; business?: boolean };
 }
 
 // ─── Helpers ──────────────────────────────────────────────
@@ -172,6 +249,26 @@ export async function getLatestInventorySnapshot(): Promise<DaySnapshot | null> 
   return null;
 }
 
+/** Snapshot mới nhất CÓ tổng quan kinh doanh (console/*) */
+export async function getLatestBusinessSnapshot(): Promise<DaySnapshot | null> {
+  const dates = await listSnapshotDates(); // mới → cũ
+  for (const d of dates) {
+    const s = await getSnapshot(d);
+    if (s?.business && (s.business.capturedEndpoints?.length ?? 0) > 0) return s;
+  }
+  return null;
+}
+
+/** Snapshot mới nhất CÓ báo cáo Bộ não AI */
+export async function getLatestBrainSnapshot(): Promise<DaySnapshot | null> {
+  const dates = await listSnapshotDates();
+  for (const d of dates) {
+    const s = await getSnapshot(d);
+    if (s?.brain) return s;
+  }
+  return null;
+}
+
 /** Lấy N snapshot gần nhất (cũ → mới) để vẽ xu hướng */
 export async function getRecentSnapshots(days = 30): Promise<DaySnapshot[]> {
   const dates = (await listSnapshotDates()).slice(0, days).reverse();
@@ -233,21 +330,30 @@ export async function getScrapeLog(n = 20): Promise<ScrapeLogEntry[]> {
   } catch { return []; }
 }
 
-/** Cập nhật từng phần snapshot ngày hôm nay (merge, không xoá phần khác) */
+// Nối tiếp MỌI lần ghi snapshot ngày: read-modify-write phải tuần tự, nếu không
+// 2 lệnh patch song song (cron quét × route /brain, /collect…) sẽ đọc cùng bản cũ
+// rồi ghi đè nhau → mất field. Hàng đợi promise đảm bảo tuần tự trong tiến trình.
+let snapshotWriteChain: Promise<unknown> = Promise.resolve();
+
+/** Cập nhật từng phần snapshot ngày hôm nay (merge, không xoá phần khác) — an toàn đồng thời */
 export async function patchTodaySnapshot(patch: Partial<DaySnapshot>): Promise<DaySnapshot> {
-  const date = todayVN();
-  const existing = (await getSnapshot(date)) ?? {
-    date,
-    scrapedAt: new Date().toISOString(),
-    collected: { revenue: false, inventory: false, cost: false },
-  };
-  const merged: DaySnapshot = {
-    ...existing,
-    ...patch,
-    date,
-    scrapedAt: new Date().toISOString(),
-    collected: { ...existing.collected, ...(patch.collected ?? {}) },
-  };
-  await saveSnapshot(merged);
-  return merged;
+  const run = snapshotWriteChain.then(async () => {
+    const date = todayVN();
+    const existing = (await getSnapshot(date)) ?? {
+      date,
+      scrapedAt: new Date().toISOString(),
+      collected: { revenue: false, inventory: false, cost: false },
+    };
+    const merged: DaySnapshot = {
+      ...existing,
+      ...patch,
+      date,
+      scrapedAt: new Date().toISOString(),
+      collected: { ...existing.collected, ...(patch.collected ?? {}) },
+    };
+    await saveSnapshot(merged);
+    return merged;
+  });
+  snapshotWriteChain = run.then(() => undefined, () => undefined);
+  return run;
 }

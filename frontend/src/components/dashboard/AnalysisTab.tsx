@@ -136,7 +136,7 @@ export default function AnalysisTab({ onAskAI }: AnalysisTabProps) {
       <div className="relative overflow-hidden rounded-xl bg-navy-800 p-6 shadow-navy">
         <div className="relative z-10 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
           <div>
-            <span className="text-[12px] text-powder font-semibold">Phân Tích Hàng Hoá · Kho {data.warehouseCode}</span>
+            <span className="text-[12px] text-powder font-semibold">Phân tích hàng hoá · kho {data.warehouseCode}</span>
             <h1 className="text-2xl font-bold font-display text-white mt-1 tracking-tightish">
               {numVN(data.totalSkus)} mã hàng · {numVN(data.totalAvailable)} cái khả dụng
             </h1>
@@ -159,7 +159,7 @@ export default function AnalysisTab({ onAskAI }: AnalysisTabProps) {
             </button>
           </div>
         </div>
-        {toast && <div className="relative z-10 mt-3 text-xs font-medium text-white bg-white/10 border border-white/15 px-3 py-2 rounded-md w-fit">{toast}</div>}
+        {toast && <div role="status" aria-live="polite" className="relative z-10 mt-3 text-xs font-medium text-white bg-white/10 border border-white/15 px-3 py-2 rounded-md w-fit">{toast}</div>}
       </div>
 
       {/* ── KPI ───────────────────────────────────────────── */}
@@ -178,7 +178,7 @@ export default function AnalysisTab({ onAskAI }: AnalysisTabProps) {
       {/* ── Phân bố cơ cấu hàng ───────────────────────────── */}
       <div className="glass-panel p-5">
         <div className="flex justify-between items-center mb-3">
-          <h3 className="text-sm font-bold text-navy-800">Cơ cấu hàng hoá theo phân loại</h3>
+          <h3 className="text-sm font-bold font-display text-navy-800">Cơ cấu hàng hoá theo phân loại</h3>
           <span className="text-[12px] text-navy-600">{numVN(data.totalSkus)} mã</span>
         </div>
         <div className="flex h-3.5 w-full rounded-full overflow-hidden border border-line bg-cream">
@@ -230,7 +230,7 @@ function InventoryTrendSection({ data }: { data: InventoryTrendPoint[] }) {
   return (
     <div className="glass-panel p-5">
       <div className="flex justify-between items-center mb-1">
-        <h3 className="text-sm font-bold text-navy-800">Xu hướng tồn kho theo thời gian</h3>
+        <h3 className="text-sm font-bold font-display text-navy-800">Xu hướng tồn kho theo thời gian</h3>
         <span className="text-[12px] text-navy-600">{data.length} ngày có dữ liệu</span>
       </div>
       <p className="text-[12px] text-navy-600 mb-3">Giá trị tồn &amp; vốn đọng (cột) · số mã sắp hết (đường) — mỗi lần quét 1 điểm</p>
@@ -246,16 +246,16 @@ function InventoryTrendSection({ data }: { data: InventoryTrendPoint[] }) {
           <ResponsiveContainer width="100%" height="100%">
             <ComposedChart data={chartData} margin={{ top: 5, right: 8, left: 0, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="#EDE6D8" vertical={false} />
-              <XAxis dataKey="name" stroke="#46597b" fontSize={11} tickLine={false} axisLine={false} />
+              <XAxis dataKey="name" stroke="#9fb0c7" fontSize={11} tickLine={false} axisLine={false} />
               <YAxis yAxisId="left" stroke="#9fb0c7" fontSize={11} tickLine={false} axisLine={false} tickFormatter={fmtAxis} width={40} />
-              <YAxis yAxisId="right" orientation="right" stroke="#d97706" fontSize={11} tickLine={false} axisLine={false} width={30} />
+              <YAxis yAxisId="right" orientation="right" stroke="#9B4434" fontSize={11} tickLine={false} axisLine={false} width={30} />
               <Tooltip
                 contentStyle={{ backgroundColor: '#fff', borderColor: '#E7E0D3', borderRadius: 8, fontSize: 12, boxShadow: '0 4px 14px rgba(27,42,65,0.10)' }}
                 formatter={(v: number, name: string) => name === 'SKU sắp hết' ? [`${v} mã`, name] : [`${fmtAxis(v)}đ`, name]} />
               <Legend wrapperStyle={{ fontSize: 12 }} />
               <Bar yAxisId="left" dataKey="Giá trị tồn" fill="#1B2A41" radius={[3, 3, 0, 0]} />
-              <Bar yAxisId="left" dataKey="Vốn đọng" fill="#e11d48" radius={[3, 3, 0, 0]} />
-              <Line yAxisId="right" type="monotone" dataKey="SKU sắp hết" stroke="#d97706" strokeWidth={2} dot={{ r: 3 }} />
+              <Bar yAxisId="left" dataKey="Vốn đọng" fill="#C9A961" radius={[3, 3, 0, 0]} />
+              <Line yAxisId="right" type="monotone" dataKey="SKU sắp hết" stroke="#9B4434" strokeWidth={2} dot={{ r: 3 }} />
             </ComposedChart>
           </ResponsiveContainer>
         </div>
@@ -278,7 +278,7 @@ function SkuPanel({ title, subtitle, icon, accent, items, mode }: {
         <div className="flex items-center gap-2">
           {icon}
           <div>
-            <h3 className="text-sm font-bold text-navy-800 leading-tight">{title}</h3>
+            <h3 className="text-sm font-bold font-display text-navy-800 leading-tight">{title}</h3>
             <p className="text-[12px] text-navy-600 leading-tight mt-0.5">{subtitle}</p>
           </div>
         </div>
@@ -288,52 +288,103 @@ function SkuPanel({ title, subtitle, icon, accent, items, mode }: {
       {items.length === 0 ? (
         <div className="py-8 text-center text-sm text-navy-500">Không có mã nào trong nhóm này.</div>
       ) : (
-        <div className="overflow-x-auto max-h-[360px] overflow-y-auto scrollbar-thin -mx-1 px-1">
-          <table className="w-full text-left border-collapse">
-            <thead className="sticky top-0 bg-white z-10">
-              <tr className="border-b border-line text-[11px] text-navy-500">
-                <th className="py-2 pr-2 font-semibold">Mã / Tên</th>
-                {mode === 'hot' && <><Th>Bán 30N</Th><Th>TB/ngày</Th><Th>Tồn</Th><Th>Còn bán</Th></>}
-                {mode === 'low' && <><Th>Tồn</Th><Th>TB/ngày</Th><Th>Còn bán</Th><Th>Đang về</Th></>}
-                {mode === 'slow' && <><Th>Tồn</Th><Th>Vốn đọng</Th><Th>Bán 30N</Th><Th>Tuổi</Th></>}
-                {mode === 'new' && <><Th>Tuổi</Th><Th>Tồn</Th><Th>Bán 30N</Th><Th>TB/ngày</Th></>}
-              </tr>
-            </thead>
-            <tbody className="text-sm">
-              {items.map((it, idx) => (
-                <tr key={it.productCode + idx} className="border-b border-line/60 hover:bg-cream/50">
-                  <td className="py-2 pr-2 max-w-[220px]">
-                    <div className="font-semibold text-navy-800 text-[13px]">{it.productCode}</div>
-                    <div className="text-[12px] text-navy-500 truncate" title={it.productName}>{it.productName}</div>
-                  </td>
+        <>
+          <div className="hidden md:block overflow-x-auto max-h-[360px] overflow-y-auto scrollbar-thin -mx-1 px-1">
+            <table className="w-full text-left border-collapse">
+              <thead className="sticky top-0 bg-white z-10">
+                <tr className="border-b border-line text-[11px] text-navy-500">
+                  <th className="py-2 pr-2 font-semibold">Mã / Tên</th>
+                  {mode === 'hot' && <><Th>Bán 30N</Th><Th>TB/ngày</Th><Th>Tồn</Th><Th>Còn bán</Th></>}
+                  {mode === 'low' && <><Th>Tồn</Th><Th>TB/ngày</Th><Th>Còn bán</Th><Th>Đang về</Th></>}
+                  {mode === 'slow' && <><Th>Tồn</Th><Th>Vốn đọng</Th><Th>Bán 30N</Th><Th>Tuổi</Th></>}
+                  {mode === 'new' && <><Th>Tuổi</Th><Th>Tồn</Th><Th>Bán 30N</Th><Th>TB/ngày</Th></>}
+                </tr>
+              </thead>
+              <tbody className="text-sm">
+                {items.map((it, idx) => (
+                  <tr key={it.productCode + idx} className="border-b border-line/60 hover:bg-cream/50">
+                    <td className="py-2 pr-2 max-w-[220px]">
+                      <div className="font-semibold text-navy-800 text-[13px]">{it.productCode}</div>
+                      <div className="text-[12px] text-navy-500 truncate" title={it.productName}>{it.productName}</div>
+                    </td>
+                    {mode === 'hot' && <>
+                      <Td strong>{numVN(it.sold30)}</Td><Td>{it.avgDailySales ? it.avgDailySales.toFixed(1) : '0'}</Td>
+                      <Td>{numVN(it.availableQty)}</Td><Td>{fmtDays(it.daysLeft)}</Td>
+                    </>}
+                    {mode === 'low' && <>
+                      <Td className={it.availableQty <= 0 ? 'text-rose-600 font-bold' : ''}>{numVN(it.availableQty)}</Td>
+                      <Td>{it.avgDailySales ? it.avgDailySales.toFixed(1) : '0'}</Td>
+                      <Td className="text-amber-600 font-semibold">{fmtDays(it.daysLeft)}</Td>
+                      <Td>{it.onwayQty > 0 ? numVN(it.onwayQty) : '—'}</Td>
+                    </>}
+                    {mode === 'slow' && <>
+                      <Td>{numVN(it.availableQty)}</Td><Td strong className="text-rose-600">{vndShort(it.stockValue)}</Td>
+                      <Td>{numVN(it.sold30)}</Td><Td>{it.ageDays ? `${numVN(it.ageDays)}N` : '—'}</Td>
+                    </>}
+                    {mode === 'new' && <>
+                      <Td strong className="text-sky-600">{it.ageDays ? `${numVN(it.ageDays)}N` : '—'}</Td>
+                      <Td>{numVN(it.availableQty)}</Td><Td>{numVN(it.sold30)}</Td><Td>{it.avgDailySales ? it.avgDailySales.toFixed(1) : '0'}</Td>
+                    </>}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Thẻ mobile */}
+          <div className="md:hidden space-y-2.5 max-h-[460px] overflow-y-auto scrollbar-thin -mx-1 px-1">
+            {items.map((it, idx) => (
+              <div key={it.productCode + idx} className="border border-line rounded-lg p-3 bg-white active:bg-cream/50">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-semibold text-navy-800 text-[13px] leading-tight">{it.productCode}</div>
+                    <div className="text-[12px] text-navy-500 truncate leading-tight mt-0.5" title={it.productName}>{it.productName}</div>
+                  </div>
+                  <span className={cn('shrink-0 inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full border', TAG_META[it.tag].cls)}>
+                    <span className={cn('w-1.5 h-1.5 rounded-full', TAG_META[it.tag].dot)} />{TAG_META[it.tag].label}
+                  </span>
+                </div>
+                <div className="grid grid-cols-4 gap-1.5 mt-2.5">
                   {mode === 'hot' && <>
-                    <Td strong>{numVN(it.sold30)}</Td><Td>{it.avgDailySales ? it.avgDailySales.toFixed(1) : '0'}</Td>
-                    <Td>{numVN(it.availableQty)}</Td><Td>{fmtDays(it.daysLeft)}</Td>
+                    <StatTile label="Bán 30N" value={numVN(it.sold30)} />
+                    <StatTile label="TB/ngày" value={it.avgDailySales ? it.avgDailySales.toFixed(1) : '0'} />
+                    <StatTile label="Tồn" value={numVN(it.availableQty)} />
+                    <StatTile label="Còn bán" value={fmtDays(it.daysLeft)} />
                   </>}
                   {mode === 'low' && <>
-                    <Td className={it.availableQty <= 0 ? 'text-rose-600 font-bold' : ''}>{numVN(it.availableQty)}</Td>
-                    <Td>{it.avgDailySales ? it.avgDailySales.toFixed(1) : '0'}</Td>
-                    <Td className="text-amber-600 font-semibold">{fmtDays(it.daysLeft)}</Td>
-                    <Td>{it.onwayQty > 0 ? numVN(it.onwayQty) : '—'}</Td>
+                    <StatTile label="Tồn" value={numVN(it.availableQty)} cls={it.availableQty <= 0 ? 'text-rose-600' : undefined} />
+                    <StatTile label="TB/ngày" value={it.avgDailySales ? it.avgDailySales.toFixed(1) : '0'} />
+                    <StatTile label="Còn bán" value={fmtDays(it.daysLeft)} cls="text-amber-600" />
+                    <StatTile label="Đang về" value={it.onwayQty > 0 ? numVN(it.onwayQty) : '—'} />
                   </>}
                   {mode === 'slow' && <>
-                    <Td>{numVN(it.availableQty)}</Td><Td strong className="text-rose-600">{vndShort(it.stockValue)}</Td>
-                    <Td>{numVN(it.sold30)}</Td><Td>{it.ageDays ? `${numVN(it.ageDays)}N` : '—'}</Td>
+                    <StatTile label="Tồn" value={numVN(it.availableQty)} />
+                    <StatTile label="Vốn đọng" value={vndShort(it.stockValue)} cls="text-rose-600" />
+                    <StatTile label="Bán 30N" value={numVN(it.sold30)} />
+                    <StatTile label="Tuổi" value={it.ageDays ? `${numVN(it.ageDays)}N` : '—'} />
                   </>}
                   {mode === 'new' && <>
-                    <Td strong className="text-sky-600">{it.ageDays ? `${numVN(it.ageDays)}N` : '—'}</Td>
-                    <Td>{numVN(it.availableQty)}</Td><Td>{numVN(it.sold30)}</Td><Td>{it.avgDailySales ? it.avgDailySales.toFixed(1) : '0'}</Td>
+                    <StatTile label="Tuổi" value={it.ageDays ? `${numVN(it.ageDays)}N` : '—'} cls="text-sky-600" />
+                    <StatTile label="Tồn" value={numVN(it.availableQty)} />
+                    <StatTile label="Bán 30N" value={numVN(it.sold30)} />
+                    <StatTile label="TB/ngày" value={it.avgDailySales ? it.avgDailySales.toFixed(1) : '0'} />
                   </>}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </>
       )}
     </div>
   );
 }
 
+const StatTile = ({ label, value, cls }: { label: string; value: string; cls?: string }) => (
+  <div className="bg-cream/60 rounded-md py-1.5 px-1">
+    <div className="text-[10px] text-navy-500 leading-tight">{label}</div>
+    <div className={cn('text-[13px] font-bold leading-tight mt-0.5', cls || 'text-navy-700')}>{value}</div>
+  </div>
+);
 const Th = ({ children }: { children: React.ReactNode }) => <th className="py-2 px-2 font-semibold text-right whitespace-nowrap">{children}</th>;
 const Td = ({ children, strong, className }: { children: React.ReactNode; strong?: boolean; className?: string }) => (
   <td className={cn('py-2 px-2 text-right whitespace-nowrap', strong ? 'font-semibold text-navy-800' : 'text-navy-600', className)}>{children}</td>

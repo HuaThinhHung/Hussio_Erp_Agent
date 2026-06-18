@@ -20,7 +20,9 @@ try {
 
 const TOKEN    = env.TELEGRAM_BOT_TOKEN;
 const CHAT_IDS = (env.TELEGRAM_CHAT_ID || '').split(',').map((s) => s.trim()).filter(Boolean);
-const CODE     = env.APP_ACCESS_CODE || '';
+// Đăng nhập mới: 2 tài khoản admin/ceo + mật khẩu AUTH_PASSWORD (mặc định hussio2026 nếu chưa đặt)
+const USERS    = env.AUTH_USERS || 'admin, ceo';
+const PASS     = (env.AUTH_PASSWORD !== undefined && env.AUTH_PASSWORD !== '') ? env.AUTH_PASSWORD : 'hussio2026';
 const PORT     = process.env.PORT_FE || '3000';
 
 function sendTelegram(text) {
@@ -49,11 +51,12 @@ function handle(buf) {
     const url = m[0];
     console.log(`\n==================================================`);
     console.log(`  LINK ONLINE:  ${url}`);
-    console.log(`  Mật khẩu:     ${CODE || '(không đặt)'}`);
+    console.log(`  Tài khoản:    ${USERS}`);
+    console.log(`  Mật khẩu:     ${PASS}`);
     console.log(`==================================================\n`);
     sendTelegram(
       `🌐 *HUSSIO ERP — Link xem online*\n${url}\n\n` +
-      (CODE ? `🔑 Mật khẩu: \`${CODE}\`\n` : '') +
+      `👤 Tài khoản: \`${USERS}\`\n🔑 Mật khẩu: \`${PASS}\`\n` +
       `_Link tạm — sẽ đổi khi khởi động lại máy/tunnel._`
     );
   }

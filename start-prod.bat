@@ -43,9 +43,9 @@ echo   HUSSIO ERP DANG CHAY (PRODUCTION)
 echo  ================================================
 echo   - Tren may nay:        http://localhost:3000
 if defined LANIP echo   - Trong cong ty (LAN): http://%LANIP%:3000
-echo   - Ra internet:         qua Cloudflare Tunnel -^> q-erp.hussio-vn.com
+echo   - Ra internet:         qua Cloudflare Tunnel -^> erp.hussio-vn.com
 echo.
-echo   (Cloudflared chay nen rieng - xem TRIEN-KHAI-TEN-MIEN.md)
+echo   (Cloudflared chay nen rieng - xem HUONG-DAN.md)
 echo   De TAT: chay stop.bat
 echo  ================================================
 echo.

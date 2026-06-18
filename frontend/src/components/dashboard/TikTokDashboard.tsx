@@ -6,7 +6,7 @@ import {
   PieChart, Pie, Cell,
 } from 'recharts';
 import {
-  Target, TrendingUp, Percent, Wallet, CalendarDays, RefreshCw, FileSpreadsheet, Music2,
+  Target, TrendingUp, Percent, Wallet, CalendarDays, RefreshCw, FileSpreadsheet, Music2, AlertTriangle, Inbox,
 } from 'lucide-react';
 import { getTikTokDashboard, TikTokDashboardData, TikTokMonthSummary } from '@/lib/api';
 import { cn } from '@/lib/utils';
@@ -32,7 +32,7 @@ const STATUS_META: Record<'exceed' | 'met' | 'miss', { label: string; cls: strin
   miss:   { label: 'Không đạt', cls: 'bg-rose-50 text-rose-700 border-rose-200' },
 };
 
-const SOURCE_COLORS = { affiliate: '#1B2A41', vsa: '#3B82F6', ttms: '#F59E0B', livestream: '#10B981' };
+const SOURCE_COLORS = { affiliate: '#1B2A41', vsa: '#46597b', ttms: '#C9A961', livestream: '#6E1F2A' };
 const SOURCE_LABELS = { affiliate: 'AFFILIATE', vsa: 'VSA-INHOUSE', ttms: 'TTMS', livestream: 'LIVESTREAM' };
 
 export default function TikTokDashboard({ onViewRaw }: Props) {
@@ -45,6 +45,7 @@ export default function TikTokDashboard({ onViewRaw }: Props) {
     if (!quiet) setLoading(true);
     const res = await getTikTokDashboard();
     if (res?.success && res.data) {
+      setError(null);
       _tiktokCache = { data: res.data, ts: Date.now() };
       setData(res.data);
       if (activeMonth == null) setActiveMonth(res.data.current?.month ?? null);
@@ -75,7 +76,23 @@ export default function TikTokDashboard({ onViewRaw }: Props) {
   }, [data, activeMonth]);
 
   if (loading) return <ChannelDashboardSkeleton />;
-  if (error || !data || !shown) return <div className="p-8 text-center text-rose-600">{error || 'Chưa có dữ liệu.'}</div>;
+  if (error) return (
+    <div className="bg-white border border-line rounded-md p-8 text-center">
+      <AlertTriangle strokeWidth={1.5} className="w-10 h-10 text-navy-300 mx-auto mb-3" />
+      <h3 className="text-sm font-bold font-display text-navy-800">Không tải được dashboard</h3>
+      <p className="text-[12px] text-navy-500 mt-1">{error}</p>
+      <button onClick={() => fetchData()} className="mt-4 text-[12px] font-medium text-navy-700 hover:text-navy-800 border border-line hover:border-navy-300 px-3 py-1.5 rounded-md transition-colors inline-flex items-center gap-1.5">
+        <RefreshCw strokeWidth={1.75} className="w-3.5 h-3.5" /> Tải lại
+      </button>
+    </div>
+  );
+  if (!data || !shown) return (
+    <div className="bg-white border border-line rounded-md p-8 text-center">
+      <Inbox strokeWidth={1.5} className="w-10 h-10 text-navy-300 mx-auto mb-3" />
+      <h3 className="text-sm font-bold font-display text-navy-800">Chưa có dữ liệu</h3>
+      <p className="text-[12px] text-navy-500 mt-1">Chưa có số liệu TikTok để hiển thị.</p>
+    </div>
+  );
 
   const meta = shown.status ? STATUS_META[shown.status] : null;
 
@@ -111,7 +128,7 @@ export default function TikTokDashboard({ onViewRaw }: Props) {
         <div className="flex items-center gap-2 flex-wrap">
           <CalendarDays strokeWidth={1.75} className="w-4 h-4 text-navy-600" />
           <span className="text-[12px] text-navy-600 font-semibold">Tháng:</span>
-          <div className="flex gap-1">
+          <div className="flex flex-wrap gap-1">
             {data.allMonths.map((m) => (
               <button key={m.month}
                 onClick={() => setActiveMonth(m.month)}
@@ -159,25 +176,29 @@ export default function TikTokDashboard({ onViewRaw }: Props) {
 
       {/* Chart + pie */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <div className="lg:col-span-2 bg-white border border-line rounded-md p-4">
-          <h3 className="text-sm font-bold text-navy-800 mb-1">NMV theo ngày · {shown.monthLabel}</h3>
-          <p className="text-[11px] text-navy-500 mb-3">Xám = Target NMV · Navy = Actual NMV · Đường cam = GMV</p>
+        <div className="lg:col-span-2 glass-panel rounded-md p-4">
+          <h3 className="text-sm font-bold font-display text-navy-800 mb-1">NMV theo ngày · {shown.monthLabel}</h3>
+          <p className="text-[11px] text-navy-500 mb-3">Xám = Target NMV · Navy = Actual NMV · Đường vàng = GMV</p>
           <ResponsiveContainer width="100%" height={260}>
             <ComposedChart data={chartData} margin={{ top: 8, right: 16, left: -8, bottom: 4 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#E5E7EB" />
-              <XAxis dataKey="day" tick={{ fontSize: 11, fill: '#475569' }} interval={1} />
-              <YAxis tick={{ fontSize: 11, fill: '#475569' }} tickFormatter={(v) => moneyShort(v as number)} width={70} />
-              <Tooltip formatter={(v: number) => `${numVN(v)} đ`} labelFormatter={(l) => `Ngày ${l}`} />
+              <CartesianGrid strokeDasharray="3 3" stroke="#EDE6D8" />
+              <XAxis dataKey="day" tick={{ fontSize: 11, fill: '#9fb0c7' }} interval={1} />
+              <YAxis tick={{ fontSize: 11, fill: '#9fb0c7' }} tickFormatter={(v) => moneyShort(v as number)} width={70} />
+              <Tooltip
+                formatter={(v: number) => `${numVN(v)} đ`}
+                labelFormatter={(l) => `Ngày ${l}`}
+                contentStyle={{ backgroundColor: '#fff', borderColor: '#E7E0D3', borderRadius: 8, fontSize: 12, boxShadow: '0 4px 14px rgba(27,42,65,0.10)' }}
+              />
               <Legend wrapperStyle={{ fontSize: 12 }} />
-              <Bar dataKey="Target NMV" fill="#CBD5E1" radius={[2, 2, 0, 0]} />
+              <Bar dataKey="Target NMV" fill="#C9D3E1" radius={[2, 2, 0, 0]} />
               <Bar dataKey="Actual NMV" fill="#1B2A41" radius={[2, 2, 0, 0]} />
-              <Line type="monotone" dataKey="GMV" stroke="#F59E0B" strokeWidth={2} dot={false} />
+              <Line type="monotone" dataKey="GMV" stroke="#C9A961" strokeWidth={2} dot={false} />
             </ComposedChart>
           </ResponsiveContainer>
         </div>
 
-        <div className="bg-white border border-line rounded-md p-4 flex flex-col">
-          <h3 className="text-sm font-bold text-navy-800 mb-1">Target theo nguồn</h3>
+        <div className="glass-panel rounded-md p-4 flex flex-col">
+          <h3 className="text-sm font-bold font-display text-navy-800 mb-1">Target theo nguồn</h3>
           {pieData.length === 0 ? (
             <div className="flex-1 flex items-center justify-center text-navy-500 text-sm py-8">Chưa có target T{shown.month}</div>
           ) : (
@@ -187,7 +208,10 @@ export default function TikTokDashboard({ onViewRaw }: Props) {
                   <Pie data={pieData} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={70} innerRadius={40}>
                     {pieData.map((entry, i) => <Cell key={i} fill={entry.color} />)}
                   </Pie>
-                  <Tooltip formatter={(v: number) => moneyShort(v)} />
+                  <Tooltip
+                    formatter={(v: number) => moneyShort(v)}
+                    contentStyle={{ backgroundColor: '#fff', borderColor: '#E7E0D3', borderRadius: 8, fontSize: 12, boxShadow: '0 4px 14px rgba(27,42,65,0.10)' }}
+                  />
                 </PieChart>
               </ResponsiveContainer>
               <div className="space-y-1.5">
@@ -207,47 +231,49 @@ export default function TikTokDashboard({ onViewRaw }: Props) {
       </div>
 
       {/* Bảng tháng */}
-      <div className="bg-white border border-line rounded-md overflow-hidden">
+      <div className="glass-panel rounded-md overflow-hidden">
         <div className="px-4 py-2.5 border-b border-line bg-cream/40">
-          <h3 className="text-sm font-bold text-navy-800">So sánh các tháng</h3>
+          <h3 className="text-sm font-bold font-display text-navy-800">So sánh các tháng</h3>
         </div>
-        <table className="w-full text-[12px]">
-          <thead className="bg-navy-50/40 text-navy-700">
-            <tr>
-              <th className="text-left px-3 py-2 font-semibold">Tháng</th>
-              <th className="text-right px-3 py-2 font-semibold">Target NMV</th>
-              <th className="text-right px-3 py-2 font-semibold">Actual NMV</th>
-              <th className="text-right px-3 py-2 font-semibold">% Đạt</th>
-              <th className="text-right px-3 py-2 font-semibold">GMV</th>
-              <th className="text-right px-3 py-2 font-semibold">Hoàn hủy</th>
-              <th className="text-right px-3 py-2 font-semibold">Giá vốn</th>
-              <th className="text-right px-3 py-2 font-semibold">Lãi gộp</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.allMonths.map((m) => {
-              const sMeta = m.status ? STATUS_META[m.status] : null;
-              return (
-                <tr key={m.month} onClick={() => setActiveMonth(m.month)}
-                    className={cn('border-t border-line cursor-pointer hover:bg-cream/50 transition-colors',
-                                  m.month === shown.month && 'bg-navy-50/60')}>
-                  <td className="px-3 py-1.5 font-semibold text-navy-800">T{m.month}</td>
-                  <td className="px-3 py-1.5 text-right font-mono tabular-nums">{m.targetTotal ? moneyShort(m.targetTotal) : '—'}</td>
-                  <td className="px-3 py-1.5 text-right font-mono tabular-nums">{m.actualNMV ? moneyShort(m.actualNMV) : '—'}</td>
-                  <td className="px-3 py-1.5 text-right">
-                    {m.pctTarget !== undefined ? (
-                      <span className={cn('font-bold text-[11px] px-1.5 py-0.5 rounded border', sMeta?.cls)}>{m.pctTarget}%</span>
-                    ) : <span className="text-navy-400">—</span>}
-                  </td>
-                  <td className="px-3 py-1.5 text-right font-mono tabular-nums">{m.actualGMV ? moneyShort(m.actualGMV) : '—'}</td>
-                  <td className="px-3 py-1.5 text-right font-mono tabular-nums text-rose-600">{m.actualRefund ? moneyShort(m.actualRefund) : '—'}</td>
-                  <td className="px-3 py-1.5 text-right font-mono tabular-nums">{m.actualCOGS ? moneyShort(m.actualCOGS) : '—'}</td>
-                  <td className="px-3 py-1.5 text-right font-mono tabular-nums font-bold text-emerald-700">{m.profit ? moneyShort(m.profit) : '—'}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+        <div className="overflow-x-auto scrollbar-thin">
+          <table className="w-full text-[12px]">
+            <thead className="bg-navy-50/40 text-navy-700">
+              <tr>
+                <th className="text-left px-3 py-2 font-semibold whitespace-nowrap">Tháng</th>
+                <th className="text-right px-3 py-2 font-semibold whitespace-nowrap">Target NMV</th>
+                <th className="text-right px-3 py-2 font-semibold whitespace-nowrap">Actual NMV</th>
+                <th className="text-right px-3 py-2 font-semibold whitespace-nowrap">% Đạt</th>
+                <th className="text-right px-3 py-2 font-semibold whitespace-nowrap">GMV</th>
+                <th className="text-right px-3 py-2 font-semibold whitespace-nowrap">Hoàn hủy</th>
+                <th className="text-right px-3 py-2 font-semibold whitespace-nowrap">Giá vốn</th>
+                <th className="text-right px-3 py-2 font-semibold whitespace-nowrap">Lãi gộp</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.allMonths.map((m) => {
+                const sMeta = m.status ? STATUS_META[m.status] : null;
+                return (
+                  <tr key={m.month} onClick={() => setActiveMonth(m.month)}
+                      className={cn('border-t border-line cursor-pointer hover:bg-cream/50 transition-colors',
+                                    m.month === shown.month && 'bg-navy-50/60')}>
+                    <td className="px-3 py-1.5 font-semibold text-navy-800 whitespace-nowrap">T{m.month}</td>
+                    <td className="px-3 py-1.5 text-right font-mono tabular-nums whitespace-nowrap">{m.targetTotal ? moneyShort(m.targetTotal) : '—'}</td>
+                    <td className="px-3 py-1.5 text-right font-mono tabular-nums whitespace-nowrap">{m.actualNMV ? moneyShort(m.actualNMV) : '—'}</td>
+                    <td className="px-3 py-1.5 text-right whitespace-nowrap">
+                      {m.pctTarget !== undefined ? (
+                        <span className={cn('font-bold text-[11px] px-1.5 py-0.5 rounded border', sMeta?.cls)}>{m.pctTarget}%</span>
+                      ) : <span className="text-navy-400">—</span>}
+                    </td>
+                    <td className="px-3 py-1.5 text-right font-mono tabular-nums whitespace-nowrap">{m.actualGMV ? moneyShort(m.actualGMV) : '—'}</td>
+                    <td className="px-3 py-1.5 text-right font-mono tabular-nums text-rose-600 whitespace-nowrap">{m.actualRefund ? moneyShort(m.actualRefund) : '—'}</td>
+                    <td className="px-3 py-1.5 text-right font-mono tabular-nums whitespace-nowrap">{m.actualCOGS ? moneyShort(m.actualCOGS) : '—'}</td>
+                    <td className="px-3 py-1.5 text-right font-mono tabular-nums font-bold text-emerald-700 whitespace-nowrap">{m.profit ? moneyShort(m.profit) : '—'}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
   );
@@ -257,7 +283,7 @@ function KpiCard({ icon, label, value, sub, badge }: {
   icon: React.ReactNode; label: string; value: string; sub?: string; badge?: React.ReactNode;
 }) {
   return (
-    <div className="bg-white border border-line rounded-md p-4">
+    <div className="glass-panel rounded-md p-4">
       <div className="flex items-center justify-between mb-2">
         <div className="flex items-center gap-1.5">
           {icon}

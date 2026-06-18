@@ -15,15 +15,25 @@ import {
 import {
   buildWebDashboard, buildShopeeDashboard, buildTikTokDashboard, buildFacebookDashboard,
 } from '../services/channelDashboardService';
-import { collectAll, collectInventory, collectRevenue } from '../services/collectService';
+import { collectAll, collectInventory, collectRevenue, collectBusinessOverview } from '../services/collectService';
 import { runAiAnalysis } from '../services/analysisService';
 import { scrapeInventory, hasQerpAuth } from '../lib/qerpScraper';
+import { scrapeBusinessOverview } from '../lib/qerpConsoleScraper';
+import { isQerpBusy, qerpBusyLabel } from '../lib/qerpLock';
+import { safeEqual } from '../lib/auth';
+import { detectAnomalies } from '../services/anomalyService';
+import { buildBrainReport } from '../services/brainService';
+import { buildDataHealth } from '../services/dataHealthService';
+import { simulatePurchase } from '../services/scenarioService';
+import { buildOutcomeReview } from '../services/outcomeService';
 import { startQerpLogin, getLoginState } from '../services/qerpLoginService';
 import { buildPurchaseAdvisory } from '../services/advisorService';
 import { buildStrategyReport } from '../services/strategyAdvisorService';
 import {
   getLatestSnapshot,
   getLatestInventorySnapshot,
+  getLatestBusinessSnapshot,
+  getLatestBrainSnapshot,
   getSnapshot,
   getRecentSnapshots,
   listSnapshotDates,
@@ -164,6 +174,114 @@ router.get('/inventory-full', async (_req: Request, res: Response) => {
   }
 });
 
+/** GET /api/data/business-overview — tổng quan kinh doanh (console/*) từ snapshot gần nhất */
+router.get('/business-overview', async (_req: Request, res: Response) => {
+  try {
+    const snap = await getLatestBusinessSnapshot();
+    if (!snap?.business) {
+      return res.json({ success: true, data: null, message: 'Chưa có dữ liệu tổng quan kinh doanh. Bấm "Quét tổng quan" hoặc đợi nhịp quét.' });
+    }
+    return res.json({ success: true, data: snap.business });
+  } catch (error) {
+    return res.status(500).json({ success: false, error: (error as Error).message });
+  }
+});
+
+/** POST /api/data/scrape-overview — quét tổng quan kinh doanh ngay (cần đã qerp:login) */
+router.post('/scrape-overview', async (_req: Request, res: Response) => {
+  if (isQerpBusy()) return res.status(409).json({ success: false, error: `Đang ${qerpBusyLabel() || 'quét Q-ERP'}, vui lòng thử lại sau.` });
+  try {
+    const business = await scrapeBusinessOverview();
+    await collectBusinessOverview(business);
+    // Không trả 'raw' (nặng + đã lưu file): UI lấy raw qua /business-overview-raw khi cần.
+    const { raw, ...slim } = business;
+    void raw;
+    return res.json({ success: true, data: slim });
+  } catch (error) {
+    return res.status(500).json({ success: false, error: (error as Error).message });
+  }
+});
+
+/** GET /api/data/business-overview-raw — dữ liệu thô console/* (đọc file, theo yêu cầu) */
+router.get('/business-overview-raw', async (_req: Request, res: Response) => {
+  try {
+    const fs   = await import('fs/promises');
+    const path = await import('path');
+    const file = path.resolve(__dirname, '../../data/qerp-console-raw.json');
+    const raw  = await fs.readFile(file, 'utf8').catch(() => null);
+    if (!raw) return res.json({ success: true, data: null, message: 'Chưa có dữ liệu thô. Quét tổng quan trước.' });
+    return res.json({ success: true, data: JSON.parse(raw) });
+  } catch (error) {
+    return res.status(500).json({ success: false, error: (error as Error).message });
+  }
+});
+
+/** GET /api/data/simulate-purchase?query=&qty=&leadDays= — mô phỏng what-if nhập hàng */
+router.get('/simulate-purchase', async (req: Request, res: Response) => {
+  try {
+    const query    = String(req.query.query ?? '');
+    const qty      = Number(req.query.qty ?? 0);
+    const leadDays = req.query.leadDays != null ? Number(req.query.leadDays) : undefined;
+    const data = await simulatePurchase(query, qty, leadDays);
+    res.json({ success: true, data });
+  } catch (error) {
+    res.status(500).json({ success: false, error: (error as Error).message });
+  }
+});
+
+/** GET /api/data/health — sức khỏe dữ liệu (độ tươi · đứng số · đứt quãng) */
+router.get('/health', async (_req: Request, res: Response) => {
+  try {
+    const data = await buildDataHealth();
+    res.json({ success: true, data });
+  } catch (error) {
+    res.status(500).json({ success: false, error: (error as Error).message });
+  }
+});
+
+/** GET /api/data/outcome — bộ nhớ kết quả: đối chiếu khuyến nghị brain cũ vs thực tế */
+router.get('/outcome', async (_req: Request, res: Response) => {
+  try {
+    const data = await buildOutcomeReview();
+    res.json({ success: true, data });
+  } catch (error) {
+    res.status(500).json({ success: false, error: (error as Error).message });
+  }
+});
+
+/** GET /api/data/anomalies — bất thường so lịch sử (tính bằng công thức, không cần AI) */
+router.get('/anomalies', async (_req: Request, res: Response) => {
+  try {
+    const data = await detectAnomalies();
+    res.json({ success: true, data });
+  } catch (error) {
+    res.status(500).json({ success: false, error: (error as Error).message });
+  }
+});
+
+/** GET /api/data/brain — báo cáo Bộ não AI đã lưu (nếu có) */
+router.get('/brain', async (_req: Request, res: Response) => {
+  try {
+    const snap = await getLatestBrainSnapshot();
+    if (!snap?.brain) {
+      return res.json({ success: true, data: null, message: 'Chưa có báo cáo Bộ não AI. Bấm "Chẩn đoán ngay".' });
+    }
+    return res.json({ success: true, data: snap.brain });
+  } catch (error) {
+    return res.status(500).json({ success: false, error: (error as Error).message });
+  }
+});
+
+/** POST /api/data/brain — sinh báo cáo Bộ não AI (chẩn đoán + hành động hôm nay) → lưu snapshot */
+router.post('/brain', async (_req: Request, res: Response) => {
+  try {
+    const data = await buildBrainReport();
+    res.json({ success: true, data });
+  } catch (error) {
+    res.status(500).json({ success: false, error: (error as Error).message });
+  }
+});
+
 /** GET /api/data/purchase-advisory — gợi ý nhập/xả hàng (tính bằng công thức, không cần AI) */
 router.get('/purchase-advisory', async (_req: Request, res: Response) => {
   try {
@@ -278,30 +396,36 @@ router.get('/qerp-status', async (_req: Request, res: Response) => {
 
 /** POST /api/data/qerp-login — mở cửa sổ đăng nhập Q-ERP trên máy chủ (chạy nền) */
 router.post('/qerp-login', (_req: Request, res: Response) => {
+  if (isQerpBusy()) return res.status(409).json({ success: false, error: `Đang ${qerpBusyLabel() || 'quét Q-ERP'}, vui lòng thử lại sau.` });
   try {
     const r = startQerpLogin();
-    res.json({ success: true, data: r });
+    return res.json({ success: true, data: r });
   } catch (error) {
-    res.status(500).json({ success: false, error: (error as Error).message });
+    return res.status(500).json({ success: false, error: (error as Error).message });
   }
 });
 
 /** POST /api/data/scrape — quét tồn kho Q-ERP (cần đã qerp:login) */
 router.post('/scrape', async (_req: Request, res: Response) => {
+  if (isQerpBusy()) return res.status(409).json({ success: false, error: `Đang ${qerpBusyLabel() || 'quét Q-ERP'}, vui lòng thử lại sau.` });
   try {
     const inv = await scrapeInventory();
     await collectInventory(inv);
-    res.json({ success: true, data: inv });
+    return res.json({ success: true, data: inv });
   } catch (error) {
-    res.status(500).json({ success: false, error: (error as Error).message });
+    return res.status(500).json({ success: false, error: (error as Error).message });
   }
 });
 
 /** POST /api/data/sheet-webhook — Google Apps Script gọi khi Sheet thay đổi → đồng bộ tức thì */
 router.post('/sheet-webhook', async (req: Request, res: Response) => {
-  const secret = process.env.SHEET_WEBHOOK_SECRET;
-  const token  = (req.query.token as string) || (req.body && (req.body as { token?: string }).token);
-  if (secret && token !== secret) {
+  // FAIL-CLOSED: chưa cấu hình secret → từ chối (không để mở công khai endpoint ghi).
+  const secret = (process.env.SHEET_WEBHOOK_SECRET || '').trim();
+  if (!secret) {
+    return res.status(503).json({ success: false, error: 'Webhook chưa cấu hình secret (đặt SHEET_WEBHOOK_SECRET trong .env).' });
+  }
+  const token = (req.query.token as string) || (req.body && (req.body as { token?: string }).token) || '';
+  if (!safeEqual(token, secret)) {
     return res.status(401).json({ success: false, error: 'Token không hợp lệ' });
   }
   try {
@@ -386,11 +510,12 @@ router.get('/channel/:name/tabs/:gid', async (req: Request, res: Response) => {
 
 /** POST /api/data/collect — thu thập ngay (đọc Sheet + scrape) → lưu snapshot */
 router.post('/collect', async (_req: Request, res: Response) => {
+  if (isQerpBusy()) return res.status(409).json({ success: false, error: `Đang ${qerpBusyLabel() || 'quét Q-ERP'}, vui lòng thử lại sau.` });
   try {
     const { snapshot, errors } = await collectAll();
-    res.json({ success: errors.length === 0, data: snapshot, errors });
+    return res.json({ success: errors.length === 0, data: snapshot, errors });
   } catch (error) {
-    res.status(500).json({ success: false, error: (error as Error).message });
+    return res.status(500).json({ success: false, error: (error as Error).message });
   }
 });
 

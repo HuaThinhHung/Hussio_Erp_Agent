@@ -21,17 +21,17 @@ const vnd = (n: number) => {
 };
 
 const URGENCY_META = {
-  critical:  { label: '🔴 Khẩn cấp',  cls: 'bg-red-100 text-red-800 border-red-200' },
-  attention: { label: '🟡 Cần chú ý', cls: 'bg-amber-100 text-amber-800 border-amber-200' },
-  stable:    { label: '🟢 Ổn định',   cls: 'bg-green-100 text-green-800 border-green-200' },
+  critical:  { label: 'Khẩn cấp',  dot: 'bg-rose-500',    cls: 'bg-rose-100 text-rose-800 border-rose-200' },
+  attention: { label: 'Cần chú ý', dot: 'bg-amber-500',   cls: 'bg-amber-100 text-amber-800 border-amber-200' },
+  stable:    { label: 'Ổn định',   dot: 'bg-emerald-500', cls: 'bg-emerald-100 text-emerald-800 border-emerald-200' },
 };
 const CHANNEL_META = {
-  good:    { icon: <TrendingUp  strokeWidth={1.75} className="w-3.5 h-3.5 text-green-600" />, cls: 'text-green-700 bg-green-50 border-green-200' },
-  average: { icon: <Minus       strokeWidth={1.75} className="w-3.5 h-3.5 text-amber-600" />, cls: 'text-amber-700 bg-amber-50 border-amber-200' },
-  weak:    { icon: <TrendingDown strokeWidth={1.75} className="w-3.5 h-3.5 text-red-600" />, cls: 'text-red-700 bg-red-50 border-red-200' },
+  good:    { icon: <TrendingUp  strokeWidth={1.75} className="w-3.5 h-3.5 text-emerald-600" />, dot: 'bg-emerald-500', cls: 'text-emerald-700 bg-emerald-50 border-emerald-200' },
+  average: { icon: <Minus       strokeWidth={1.75} className="w-3.5 h-3.5 text-amber-600" />,   dot: 'bg-amber-500',   cls: 'text-amber-700 bg-amber-50 border-amber-200' },
+  weak:    { icon: <TrendingDown strokeWidth={1.75} className="w-3.5 h-3.5 text-rose-600" />,    dot: 'bg-rose-500',    cls: 'text-rose-700 bg-rose-50 border-rose-200' },
 };
 const RISK_META = {
-  high:   { cls: 'bg-red-50 border-red-200',    dot: 'bg-red-500',    label: 'Cao' },
+  high:   { cls: 'bg-rose-50 border-rose-200',   dot: 'bg-rose-500',   label: 'Cao' },
   medium: { cls: 'bg-amber-50 border-amber-200', dot: 'bg-amber-500',  label: 'TB' },
   low:    { cls: 'bg-navy-50 border-line',       dot: 'bg-navy-300',   label: 'Thấp' },
 };
@@ -64,7 +64,7 @@ export default function StrategyTab({ onAskAI }: { onAskAI: (p: string) => void 
       const res = await generateStrategyReport();
       if (res?.success && res.data) {
         setReport(res.data);
-        flash('Đã tạo báo cáo chiến lược mới!');
+        flash('Đã tạo báo cáo chiến lược mới.');
       } else {
         setError('Không tạo được báo cáo. Kiểm tra Claude API key.');
       }
@@ -100,9 +100,10 @@ export default function StrategyTab({ onAskAI }: { onAskAI: (p: string) => void 
           <div>
             <div className="flex items-center gap-2 mb-1">
               <Sparkles strokeWidth={1.75} className="w-5 h-5 text-navy-600" />
-              <h2 className="text-base font-bold text-navy-800 font-display">Chiến Lược AI — HUSSIO</h2>
+              <h2 className="text-base font-bold text-navy-800 font-display">Chiến lược AI — HUSSIO</h2>
               {urgencyMeta && (
-                <span className={cn('text-[11px] font-bold px-2 py-0.5 rounded-full border', urgencyMeta.cls)}>
+                <span className={cn('inline-flex items-center gap-1.5 text-[11px] font-bold px-2 py-0.5 rounded-full border', urgencyMeta.cls)}>
+                  <span className={cn('w-1.5 h-1.5 rounded-full', urgencyMeta.dot)} />
                   {urgencyMeta.label}
                 </span>
               )}
@@ -140,16 +141,24 @@ export default function StrategyTab({ onAskAI }: { onAskAI: (p: string) => void 
           </div>
         </div>
         {toast && (
-          <div className="mt-3 text-xs font-medium text-white bg-green-600 px-3 py-2 rounded-md w-fit">{toast}</div>
+          <div role="status" aria-live="polite" className="mt-3 text-xs font-medium text-white bg-emerald-600 px-3 py-2 rounded-md w-fit">{toast}</div>
         )}
         {error && (
-          <div className="mt-3 text-xs font-medium text-red-700 bg-red-50 border border-red-200 px-3 py-2 rounded-md">{error}</div>
+          <div role="status" aria-live="polite" className="mt-3 text-xs font-medium text-rose-700 bg-rose-50 border border-rose-200 px-3 py-2 rounded-md">{error}</div>
         )}
       </div>
 
       {/* Loading state */}
       {loading && (
-        <div className="glass-panel p-8 text-center text-navy-500 text-sm animate-pulse">Đang tải...</div>
+        <div className="space-y-4">
+          <div className="skeleton h-28 rounded-xl" />
+          <div className="space-y-2">
+            <div className="skeleton h-4 w-3/4 rounded" />
+            <div className="skeleton h-4 w-2/3 rounded" />
+            <div className="skeleton h-4 w-1/2 rounded" />
+          </div>
+          <div className="skeleton h-48 rounded-xl" />
+        </div>
       )}
 
       {/* Empty state */}
@@ -181,7 +190,7 @@ export default function StrategyTab({ onAskAI }: { onAskAI: (p: string) => void 
         <>
           {/* ── 1. Tổng quan ──────────────────────────────── */}
           <section className="glass-panel p-5 space-y-3">
-            <SectionHeader icon={<Target />} title="Tổng Quan Tình Hình" />
+            <SectionHeader icon={<Target />} title="Tổng quan tình hình" />
             <p className="text-sm text-charcoal leading-relaxed whitespace-pre-line">{report.overview}</p>
             {report.highlights?.length > 0 && (
               <ul className="space-y-1.5 pt-1">
@@ -198,7 +207,7 @@ export default function StrategyTab({ onAskAI }: { onAskAI: (p: string) => void 
           {/* ── 2. Việc cần làm tuần này ───────────────────── */}
           {report.weeklyActions?.length > 0 && (
             <section className="glass-panel p-5 space-y-3">
-              <SectionHeader icon={<CheckSquare />} title="Ưu Tiên Hành Động Tuần Này" />
+              <SectionHeader icon={<CheckSquare />} title="Ưu tiên hành động tuần này" />
               <div className="space-y-2">
                 {report.weeklyActions.sort((a, b) => a.priority - b.priority).map((a, i) => (
                   <div key={i} className="flex gap-3 p-3 rounded-md border border-line bg-cream/40 hover:bg-cream transition-colors">
@@ -213,7 +222,7 @@ export default function StrategyTab({ onAskAI }: { onAskAI: (p: string) => void 
                       <p className="text-[12px] text-navy-500 mt-0.5">{a.why}</p>
                     </div>
                     <div className="shrink-0 text-right hidden sm:block">
-                      <span className="text-[11px] text-green-700 bg-green-50 border border-green-200 px-2 py-0.5 rounded-full font-medium">
+                      <span className="text-[11px] text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full font-medium">
                         {a.impact}
                       </span>
                     </div>
@@ -225,15 +234,15 @@ export default function StrategyTab({ onAskAI }: { onAskAI: (p: string) => void 
 
           {/* ── 3. Chiến lược nhập hàng ─────────────────────── */}
           <section className="glass-panel p-5 space-y-4">
-            <SectionHeader icon={<ShoppingCart />} title="Chiến Lược Nhập Hàng" />
+            <SectionHeader icon={<ShoppingCart />} title="Chiến lược nhập hàng" />
             {report.purchasing.summary && (
               <p className="text-[13px] text-navy-600 italic">{report.purchasing.summary}</p>
             )}
 
             {report.purchasing.urgent?.length > 0 && (
               <div>
-                <h4 className="text-[12px] font-bold text-red-700 uppercase tracking-wide mb-2 flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full bg-red-500" /> Nhập Gấp ({report.purchasing.urgent.length} mã)
+                <h4 className="text-[12px] font-bold text-rose-700 uppercase tracking-wide mb-2 flex items-center gap-1.5">
+                  <span className="w-1.5 h-1.5 rounded-full bg-rose-500" /> Nhập gấp ({report.purchasing.urgent.length} mã)
                 </h4>
                 <PurchaseTable items={report.purchasing.urgent} urgent />
               </div>
@@ -242,7 +251,7 @@ export default function StrategyTab({ onAskAI }: { onAskAI: (p: string) => void 
             {report.purchasing.recommend?.length > 0 && (
               <div>
                 <h4 className="text-[12px] font-bold text-emerald-700 uppercase tracking-wide mb-2 flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500" /> Nên Nhập ({report.purchasing.recommend.length} mã)
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" /> Nên nhập ({report.purchasing.recommend.length} mã)
                 </h4>
                 <PurchaseTable items={report.purchasing.recommend} />
               </div>
@@ -252,18 +261,18 @@ export default function StrategyTab({ onAskAI }: { onAskAI: (p: string) => void 
           {/* ── 4. Chiến lược xả hàng ───────────────────────── */}
           {report.liquidation?.items?.length > 0 && (
             <section className="glass-panel p-5 space-y-3">
-              <SectionHeader icon={<PackageX />} title="Chiến Lược Xả Hàng / Giải Phóng Vốn" />
+              <SectionHeader icon={<PackageX />} title="Chiến lược xả hàng / giải phóng vốn" />
               {report.liquidation.summary && (
                 <p className="text-[13px] text-navy-600 italic">{report.liquidation.summary}</p>
               )}
-              <div className="overflow-x-auto">
+              <div className="hidden md:block overflow-x-auto scrollbar-thin">
                 <table className="w-full text-left border-collapse text-[13px]">
                   <thead>
                     <tr className="border-b border-line text-[11px] text-navy-500 uppercase tracking-wide">
-                      <th className="py-2 pr-3 font-semibold">Mã / Màu</th>
-                      <th className="py-2 px-3 font-semibold text-right">Tồn</th>
-                      <th className="py-2 px-3 font-semibold text-right">Vốn đọng</th>
-                      <th className="py-2 px-3 font-semibold text-right">Tuổi kho</th>
+                      <th className="py-2 pr-3 font-semibold">Mã / màu</th>
+                      <th className="py-2 px-3 font-semibold text-right whitespace-nowrap">Tồn</th>
+                      <th className="py-2 px-3 font-semibold text-right whitespace-nowrap">Vốn đọng</th>
+                      <th className="py-2 px-3 font-semibold text-right whitespace-nowrap">Tuổi kho</th>
                       <th className="py-2 px-3 font-semibold">Cách xả</th>
                       <th className="py-2 pl-3 font-semibold">Lý do</th>
                     </tr>
@@ -276,12 +285,12 @@ export default function StrategyTab({ onAskAI }: { onAskAI: (p: string) => void 
                           <p className="text-[11px] text-navy-400">{item.productName}</p>
                           {item.color && <p className="text-[11px] text-navy-400">{item.color}</p>}
                         </td>
-                        <td className="py-2.5 px-3 text-right text-navy-700">{item.currentQty.toLocaleString('vi-VN')}</td>
-                        <td className="py-2.5 px-3 text-right font-semibold text-amber-700">{vnd(item.stockValue)}</td>
-                        <td className="py-2.5 px-3 text-right">
+                        <td className="py-2.5 px-3 text-right text-navy-700 whitespace-nowrap">{item.currentQty.toLocaleString('vi-VN')}</td>
+                        <td className="py-2.5 px-3 text-right font-semibold text-amber-700 whitespace-nowrap">{vnd(item.stockValue)}</td>
+                        <td className="py-2.5 px-3 text-right whitespace-nowrap">
                           <span className={cn(
                             'text-[11px] font-bold px-1.5 py-0.5 rounded',
-                            item.ageDays >= 90 ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-700',
+                            item.ageDays >= 90 ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-700',
                           )}>
                             {item.ageDays} ngày
                           </span>
@@ -297,12 +306,44 @@ export default function StrategyTab({ onAskAI }: { onAskAI: (p: string) => void 
                   </tbody>
                 </table>
               </div>
+
+              {/* Mobile: thẻ xếp dọc */}
+              <div className="md:hidden space-y-2.5 max-h-[460px] overflow-y-auto scrollbar-thin -mx-1 px-1">
+                {report.liquidation.items.map((item, i) => (
+                  <div key={i} className="border border-line rounded-lg p-3 bg-white active:bg-cream/50">
+                    <div className="flex items-start justify-between gap-2 mb-2">
+                      <div className="min-w-0">
+                        <p className="font-semibold text-navy-800 text-[13px] truncate">{item.productCode}</p>
+                        <p className="text-[11px] text-navy-400 truncate">{[item.productName, item.color].filter(Boolean).join(' · ')}</p>
+                      </div>
+                      <span className="text-[12px] font-medium text-navy-700 bg-navy-50 px-2 py-0.5 rounded-full border border-line shrink-0">
+                        {item.method}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-3 gap-1.5 mb-2">
+                      <div className="bg-cream/60 rounded-md py-1.5 px-1">
+                        <div className="text-[10px] text-navy-500 leading-tight">Tồn</div>
+                        <div className="text-[13px] font-bold leading-tight mt-0.5 text-navy-700">{item.currentQty.toLocaleString('vi-VN')}</div>
+                      </div>
+                      <div className="bg-cream/60 rounded-md py-1.5 px-1">
+                        <div className="text-[10px] text-navy-500 leading-tight">Vốn đọng</div>
+                        <div className="text-[13px] font-bold leading-tight mt-0.5 text-amber-700">{vnd(item.stockValue)}</div>
+                      </div>
+                      <div className="bg-cream/60 rounded-md py-1.5 px-1">
+                        <div className="text-[10px] text-navy-500 leading-tight">Tuổi kho</div>
+                        <div className={cn('text-[13px] font-bold leading-tight mt-0.5', item.ageDays >= 90 ? 'text-rose-700' : 'text-amber-700')}>{item.ageDays} ngày</div>
+                      </div>
+                    </div>
+                    <p className="text-[12px] text-navy-600 leading-snug">{item.reason}</p>
+                  </div>
+                ))}
+              </div>
             </section>
           )}
 
           {/* ── 5. Chiến lược kênh bán ───────────────────────── */}
           <section className="glass-panel p-5 space-y-3">
-            <SectionHeader icon={<BarChart3 />} title="Chiến Lược Kênh Bán Hàng" />
+            <SectionHeader icon={<BarChart3 />} title="Chiến lược kênh bán hàng" />
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {(Object.entries(report.channels) as [string, StrategyChannelItem][]).map(([key, ch]) => {
                 if (!ch) return null;
@@ -311,8 +352,8 @@ export default function StrategyTab({ onAskAI }: { onAskAI: (p: string) => void 
                   <div key={key} className="border border-line rounded-md p-4 space-y-2.5 bg-cream/20">
                     <div className="flex items-center justify-between">
                       <h4 className="text-[13px] font-bold text-navy-800">{CHANNEL_LABELS[key] ?? key}</h4>
-                      <span className={cn('inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full border', meta.cls)}>
-                        {meta.icon} {ch.status === 'good' ? 'Tốt' : ch.status === 'average' ? 'Trung bình' : 'Yếu'}
+                      <span className={cn('inline-flex items-center gap-1.5 text-[11px] font-bold px-2 py-0.5 rounded-full border', meta.cls)}>
+                        <span className={cn('w-1.5 h-1.5 rounded-full', meta.dot)} /> {ch.status === 'good' ? 'Tốt' : ch.status === 'average' ? 'Trung bình' : 'Yếu'}
                       </span>
                     </div>
                     <div className="flex gap-4 text-[12px] text-navy-600">
@@ -336,7 +377,7 @@ export default function StrategyTab({ onAskAI }: { onAskAI: (p: string) => void 
           {/* ── 6. Rủi ro & Cảnh báo ─────────────────────────── */}
           {report.risks?.length > 0 && (
             <section className="glass-panel p-5 space-y-3">
-              <SectionHeader icon={<AlertTriangle />} title="Rủi Ro & Cảnh Báo" />
+              <SectionHeader icon={<AlertTriangle />} title="Rủi ro & cảnh báo" />
               <div className="space-y-2">
                 {report.risks.map((r, i) => {
                   const meta = RISK_META[r.severity] ?? RISK_META.low;
@@ -377,41 +418,72 @@ function SectionHeader({ icon, title }: { icon: React.ReactNode; title: string }
 
 function PurchaseTable({ items, urgent }: { items: StrategyPurchaseItem[]; urgent?: boolean }) {
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full text-left border-collapse text-[13px]">
-        <thead>
-          <tr className="border-b border-line text-[11px] text-navy-500 uppercase tracking-wide">
-            <th className="py-2 pr-3 font-semibold">Mã / Màu / Size</th>
-            <th className="py-2 px-3 font-semibold text-right">Còn lại</th>
-            <th className="py-2 px-3 font-semibold text-right">Tồn</th>
-            <th className="py-2 px-3 font-semibold text-right">Gợi ý nhập</th>
-            <th className="py-2 pl-3 font-semibold">Lý do</th>
-          </tr>
-        </thead>
-        <tbody>
-          {items.map((item, i) => (
-            <tr key={i} className={cn('border-b border-line/60 hover:bg-cream/40 transition-colors', urgent && i === 0 && 'bg-red-50/50')}>
-              <td className="py-2.5 pr-3">
-                <p className="font-semibold text-navy-800">{item.productCode}</p>
-                <p className="text-[11px] text-navy-400">{[item.color, item.size].filter(Boolean).join(' / ')}</p>
-              </td>
-              <td className="py-2.5 px-3 text-right">
-                <span className={cn(
-                  'text-[12px] font-bold px-1.5 py-0.5 rounded',
-                  item.daysLeft <= 7 ? 'bg-red-100 text-red-700' : item.daysLeft <= 14 ? 'bg-amber-100 text-amber-700' : 'bg-navy-50 text-navy-600',
-                )}>
-                  {item.daysLeft} ngày
-                </span>
-              </td>
-              <td className="py-2.5 px-3 text-right text-navy-600">{item.currentQty.toLocaleString('vi-VN')}</td>
-              <td className="py-2.5 px-3 text-right">
-                <span className="font-bold text-emerald-700">{item.suggestedQty.toLocaleString('vi-VN')} cái</span>
-              </td>
-              <td className="py-2.5 pl-3 text-[12px] text-navy-500 max-w-[200px]">{item.reason}</td>
+    <>
+      <div className="hidden md:block overflow-x-auto scrollbar-thin">
+        <table className="w-full text-left border-collapse text-[13px]">
+          <thead>
+            <tr className="border-b border-line text-[11px] text-navy-500 uppercase tracking-wide">
+              <th className="py-2 pr-3 font-semibold">Mã / màu / size</th>
+              <th className="py-2 px-3 font-semibold text-right whitespace-nowrap">Còn lại</th>
+              <th className="py-2 px-3 font-semibold text-right whitespace-nowrap">Tồn</th>
+              <th className="py-2 px-3 font-semibold text-right whitespace-nowrap">Gợi ý nhập</th>
+              <th className="py-2 pl-3 font-semibold">Lý do</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+          </thead>
+          <tbody>
+            {items.map((item, i) => (
+              <tr key={i} className={cn('border-b border-line/60 hover:bg-cream/40 transition-colors', urgent && i === 0 && 'bg-rose-50/50')}>
+                <td className="py-2.5 pr-3">
+                  <p className="font-semibold text-navy-800">{item.productCode}</p>
+                  <p className="text-[11px] text-navy-400">{[item.color, item.size].filter(Boolean).join(' / ')}</p>
+                </td>
+                <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                  <span className={cn(
+                    'text-[12px] font-bold px-1.5 py-0.5 rounded',
+                    item.daysLeft <= 7 ? 'bg-rose-100 text-rose-700' : item.daysLeft <= 14 ? 'bg-amber-100 text-amber-700' : 'bg-navy-50 text-navy-600',
+                  )}>
+                    {item.daysLeft} ngày
+                  </span>
+                </td>
+                <td className="py-2.5 px-3 text-right text-navy-600 whitespace-nowrap">{item.currentQty.toLocaleString('vi-VN')}</td>
+                <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                  <span className="font-bold text-emerald-700">{item.suggestedQty.toLocaleString('vi-VN')} cái</span>
+                </td>
+                <td className="py-2.5 pl-3 text-[12px] text-navy-500 max-w-[200px]">{item.reason}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      {/* Mobile: thẻ xếp dọc */}
+      <div className="md:hidden space-y-2.5">
+        {items.map((item, i) => (
+          <div key={i} className={cn('border border-line rounded-lg p-3 bg-white active:bg-cream/50', urgent && i === 0 && 'bg-rose-50/50')}>
+            <div className="flex items-start justify-between gap-2 mb-2">
+              <div className="min-w-0">
+                <p className="font-semibold text-navy-800 text-[13px] truncate">{item.productCode}</p>
+                <p className="text-[11px] text-navy-400 truncate">{[item.color, item.size].filter(Boolean).join(' / ')}</p>
+              </div>
+            </div>
+            <div className="grid grid-cols-3 gap-1.5 mb-2">
+              <div className="bg-cream/60 rounded-md py-1.5 px-1">
+                <div className="text-[10px] text-navy-500 leading-tight">Còn lại</div>
+                <div className={cn('text-[13px] font-bold leading-tight mt-0.5', item.daysLeft <= 7 ? 'text-rose-700' : item.daysLeft <= 14 ? 'text-amber-700' : 'text-navy-700')}>{item.daysLeft} ngày</div>
+              </div>
+              <div className="bg-cream/60 rounded-md py-1.5 px-1">
+                <div className="text-[10px] text-navy-500 leading-tight">Tồn</div>
+                <div className="text-[13px] font-bold leading-tight mt-0.5 text-navy-700">{item.currentQty.toLocaleString('vi-VN')}</div>
+              </div>
+              <div className="bg-cream/60 rounded-md py-1.5 px-1">
+                <div className="text-[10px] text-navy-500 leading-tight">Gợi ý nhập</div>
+                <div className="text-[13px] font-bold leading-tight mt-0.5 text-emerald-700">{item.suggestedQty.toLocaleString('vi-VN')} cái</div>
+              </div>
+            </div>
+            <p className="text-[12px] text-navy-600 leading-snug">{item.reason}</p>
+          </div>
+        ))}
+      </div>
+    </>
   );
 }

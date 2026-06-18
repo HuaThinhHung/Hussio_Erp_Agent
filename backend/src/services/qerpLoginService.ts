@@ -11,6 +11,7 @@
  * ============================================================
  */
 import { launchQerpContext, autoLoginWithCredentials } from '../lib/qerpScraper';
+import { withQerpLock } from '../lib/qerpLock';
 import { logger } from '../lib/logger';
 
 const PORTAL_URL = process.env.QERP_PORTAL_URL || 'https://asia.qianyierp.com';
@@ -47,9 +48,10 @@ export function startQerpLogin(): { state: LoginState; message: string } {
     // ── Chế độ AUTO ──────────────────────────────────────────
     (async () => {
       try {
-        const ctx = await launchQerpContext(false);
-        await autoLoginWithCredentials(ctx);
-        await ctx.close();
+        await withQerpLock('login:auto', async () => {
+          const ctx = await launchQerpContext(false);
+          try { await autoLoginWithCredentials(ctx); } finally { await ctx.close(); }
+        });
         state   = 'success';
         message = '✅ Đăng nhập Q-ERP tự động thành công! Hệ thống sẵn sàng quét kho.';
         logger.info('[QerpLogin] Auto-login thành công.');
@@ -63,30 +65,32 @@ export function startQerpLogin(): { state: LoginState; message: string } {
     // ── Chế độ THỦ CÔNG ──────────────────────────────────────
     (async () => {
       try {
-        const ctx  = await launchQerpContext(false);
-        const page = ctx.pages()[0] ?? await ctx.newPage();
-        await page.goto(PORTAL_URL).catch(() => {});
+        await withQerpLock('login:manual', async () => {
+          const ctx  = await launchQerpContext(false);
+          const page = ctx.pages()[0] ?? await ctx.newPage();
+          await page.goto(PORTAL_URL).catch(() => {});
 
-        let ok = false;
-        for (let i = 0; i < 300; i++) {
-          await page.waitForTimeout(2000);
-          let url = '';
-          try { url = page.url(); } catch { break; }
-          if (/\/views\//.test(url) && !/\/views\/(login|register)/.test(url)) { ok = true; break; }
-          if (ctx.pages().length === 0) break;
-        }
+          let ok = false;
+          for (let i = 0; i < 300; i++) {
+            await page.waitForTimeout(2000);
+            let url = '';
+            try { url = page.url(); } catch { break; }
+            if (/\/views\//.test(url) && !/\/views\/(login|register)/.test(url)) { ok = true; break; }
+            if (ctx.pages().length === 0) break;
+          }
 
-        if (ok) {
-          await page.waitForTimeout(3000);
-          state   = 'success';
-          message = '✅ Đã kết nối Q-ERP thành công.';
-          logger.info('[QerpLogin] Đăng nhập thủ công thành công.');
-        } else {
-          state   = 'error';
-          message = '⏰ Hết thời gian chờ. Bấm "Đăng nhập Q-ERP" để thử lại.';
-          logger.warn('[QerpLogin] Hết thời gian chờ đăng nhập thủ công.');
-        }
-        await ctx.close();
+          if (ok) {
+            await page.waitForTimeout(3000);
+            state   = 'success';
+            message = '✅ Đã kết nối Q-ERP thành công.';
+            logger.info('[QerpLogin] Đăng nhập thủ công thành công.');
+          } else {
+            state   = 'error';
+            message = '⏰ Hết thời gian chờ. Bấm "Đăng nhập Q-ERP" để thử lại.';
+            logger.warn('[QerpLogin] Hết thời gian chờ đăng nhập thủ công.');
+          }
+          await ctx.close();
+        });
       } catch (e) {
         state   = 'error';
         message = `❌ Lỗi mở trình duyệt: ${(e as Error).message}`;

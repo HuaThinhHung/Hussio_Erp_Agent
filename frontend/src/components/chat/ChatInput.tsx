@@ -11,11 +11,11 @@ interface ChatInputProps {
 }
 
 const QUICK_PROMPTS = [
-  'Tồn kho áo sơ mi 449 còn bao nhiêu?',
-  'Đơn nào đang chờ xuất kho WMS?',
-  'Liệt kê SKU sắp hết tồn kho',
-  'Phân tích tồn kho kho HUSSIO_01',
-  'Tạo đơn nhập ASN mới',
+  'Mã nào sắp hết cần nhập gấp?',
+  'Doanh thu các kênh tháng này thế nào?',
+  'Vốn đọng đang nằm ở mã nào?',
+  'Có bất thường gì so với mọi khi không?',
+  'Nên xả mã nào để giải phóng vốn?',
 ];
 
 export default function ChatInput({ onSend, isLoading, onStop }: ChatInputProps) {
@@ -69,7 +69,8 @@ export default function ChatInput({ onSend, isLoading, onStop }: ChatInputProps)
           onChange={(e) => setInput(e.target.value)}
           onInput={handleInput}
           onKeyDown={handleKeyDown}
-          placeholder="Hỏi AI về tồn kho, đơn xuất, nhập kho... (Enter để gửi)"
+          placeholder="Hỏi về tồn kho, doanh thu, gợi ý nhập/xả… (Enter để gửi)"
+          aria-label="Nhập câu hỏi cho trợ lý AI"
           rows={1}
           className="flex-1 bg-transparent text-charcoal placeholder-navy-300 resize-none outline-none text-sm leading-relaxed"
           style={{ minHeight: '24px', maxHeight: '120px' }}
@@ -78,8 +79,9 @@ export default function ChatInput({ onSend, isLoading, onStop }: ChatInputProps)
         {isLoading ? (
           <button
             onClick={onStop}
-            className="flex-shrink-0 w-8 h-8 bg-white hover:bg-red-50 border border-line hover:border-red-300 text-red-500 rounded-md flex items-center justify-center transition-all duration-200"
+            className="flex-shrink-0 w-8 h-8 bg-white hover:bg-rose-50 border border-line hover:border-rose-300 text-rose-500 rounded-md flex items-center justify-center transition-all duration-200"
             title="Dừng xử lý"
+            aria-label="Dừng xử lý"
           >
             <Square strokeWidth={2} className="w-3 h-3 fill-current" />
           </button>
@@ -94,6 +96,7 @@ export default function ChatInput({ onSend, isLoading, onStop }: ChatInputProps)
                 : 'bg-cream text-navy-300 cursor-not-allowed border border-line'
             )}
             title="Gửi câu hỏi"
+            aria-label="Gửi câu hỏi"
           >
             <Send strokeWidth={2} className="w-3.5 h-3.5" />
           </button>
@@ -101,8 +104,8 @@ export default function ChatInput({ onSend, isLoading, onStop }: ChatInputProps)
       </div>
 
       <div className="flex justify-between items-center text-[11px] text-navy-300 px-1 pt-1">
-        <span>Powered by Claude · Anthropic</span>
-        <span>HUSSIO ERP Agent v2.0</span>
+        <span>Trợ lý AI nội bộ HUSSIO</span>
+        <span>HUSSIO ERP Agent</span>
       </div>
     </div>
   );

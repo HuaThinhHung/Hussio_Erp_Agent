@@ -12,8 +12,13 @@
  * ============================================================
  */
 import Anthropic from '@anthropic-ai/sdk';
-import { getLatestInventorySnapshot, InventoryItem } from '../services/storageService';
+import { getLatestInventorySnapshot, getLatestBusinessSnapshot, InventoryItem } from '../services/storageService';
 import { buildPurchaseAdvisory } from '../services/advisorService';
+import { detectAnomalies } from '../services/anomalyService';
+import { getDailyKpiSeries } from '../services/historyService';
+import { simulatePurchase } from '../services/scenarioService';
+import { buildOutcomeReview } from '../services/outcomeService';
+import { buildWebDashboard, buildShopeeDashboard, buildTikTokDashboard, buildFacebookDashboard } from '../services/channelDashboardService';
 import { fetchRevenue, computeProfitLoss, fetchMonthlyTrend } from '../lib/sheetClient';
 import { logger } from '../lib/logger';
 
@@ -87,6 +92,63 @@ export const DATA_TOOLS: Anthropic.Tool[] = [
       'lời/lỗ tạm tính từng kênh (doanh thu − giá vốn − chi phí bán), và xu hướng nhiều tháng (so cùng kỳ 2025). ' +
       'Dùng khi sếp hỏi tình hình doanh thu, kênh nào hiệu quả, biên lợi nhuận, tháng nào tăng/giảm.',
     input_schema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'get_business_overview',
+    description:
+      'Tổng quan kinh doanh REALTIME quét trực tiếp từ Q-ERP (console): doanh số hôm nay/hôm qua, lãi gộp & tỷ suất, ' +
+      'so cùng kỳ, chi phí quảng cáo & ROAS, tổng giá trị tồn, tồn đọng (mua/CSKH/thanh toán) và xếp hạng các shop. ' +
+      'Dùng khi sếp hỏi "hôm nay bán được bao nhiêu?", "lãi gộp thế nào?", "ads tốn bao nhiêu, ROAS ra sao?", "shop nào đang dẫn đầu?".',
+    input_schema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'detect_anomalies',
+    description:
+      'Phát hiện BẤT THƯỜNG so lịch sử snapshot (z-score, tính bằng công thức — không bịa): vốn đọng tăng đột biến, ' +
+      'số SKU sắp hết tăng, doanh thu/ngày tụt bất thường, SKU bán tăng vọt sắp cháy hàng, mã mới rơi vào vốn đọng. ' +
+      'Dùng khi sếp hỏi "có gì bất thường/đáng lo?", "vì sao vốn đọng tăng?", hoặc để chẩn đoán gốc rễ.',
+    input_schema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'get_history_trend',
+    description:
+      'Xu hướng KPI kho + doanh thu theo NGÀY từ lịch sử snapshot: giá trị tồn, vốn đọng, số SKU sắp hết, số mã bán chậm, ' +
+      'doanh thu trong ngày. Dùng khi sếp hỏi xu hướng nhiều ngày, "đang tăng hay giảm", so sánh theo thời gian.',
+    input_schema: { type: 'object', properties: { days: { type: 'number', description: 'Số ngày gần nhất (mặc định 14).' } } },
+  },
+  {
+    name: 'simulate_purchase',
+    description:
+      'Mô phỏng WHAT-IF nhập hàng (tính bằng công thức): "nếu nhập X cái mã Y thì sao?". Trả về: có kịp trước khi CHÁY HÀNG ' +
+      'không (theo lead-time), cần bao nhiêu VỐN, sau khi nhập trữ đủ bán mấy ngày. Dùng khi sếp hỏi "nếu nhập 500 mã 428-19", ' +
+      '"nhập thêm bao nhiêu thì đủ", "nhập có kịp mùa không".',
+    input_schema: {
+      type: 'object',
+      properties: {
+        query:    { type: 'string', description: 'Mã SKU hoặc tên sản phẩm.' },
+        qty:      { type: 'number', description: 'Số lượng dự định nhập.' },
+        leadDays: { type: 'number', description: 'Số ngày hàng về (tuỳ chọn, mặc định 20).' },
+      },
+      required: ['query', 'qty'],
+    },
+  },
+  {
+    name: 'get_outcome_review',
+    description:
+      'Đối chiếu KHUYẾN NGHỊ/BẤT THƯỜNG mà Bộ não AI báo TRƯỚC ĐÂY với thực tế hiện tại (vốn đọng đã giảm chưa, mã cảnh báo sắp cháy đã nhập/đã hết chưa). ' +
+      'Dùng khi sếp hỏi "lần trước khuyên có hiệu quả không", "vốn đọng tuần trước giờ sao", "đã cải thiện chưa".',
+    input_schema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'get_channel_dashboard',
+    description:
+      'Số liệu 1 KÊNH BÁN tháng hiện tại từ Google Sheet kênh: web | shopee | tiktok | facebook — mục tiêu vs thực đạt, %, ' +
+      'và chỉ số riêng kênh (đơn/AOV/CR/lãi gộp/top SP). Dùng khi sếp hỏi riêng 1 kênh ("Shopee tháng này thế nào", "TikTok đạt mấy %").',
+    input_schema: {
+      type: 'object',
+      properties: { channel: { type: 'string', enum: ['web', 'shopee', 'tiktok', 'facebook'], description: 'Tên kênh.' } },
+      required: ['channel'],
+    },
   },
 ];
 
@@ -243,6 +305,100 @@ async function toolRevenuePL(): Promise<string> {
   return JSON.stringify(out);
 }
 
+async function toolBusinessOverview(): Promise<string> {
+  const snap = await getLatestBusinessSnapshot();
+  if (!snap?.business) {
+    return 'Chưa có dữ liệu tổng quan kinh doanh. Cần quét Q-ERP console (nút "Quét tổng quan" hoặc đợi nhịp quét).';
+  }
+  const b = snap.business;
+  // Bỏ raw (nặng token) — chỉ trả số đã chuẩn hoá + danh sách shop rút gọn
+  return JSON.stringify({
+    scrapedAt:        snap.scrapedAt,
+    revenueToday:     b.revenueToday != null ? r(b.revenueToday) : null,
+    revenueYesterday: b.revenueYesterday != null ? r(b.revenueYesterday) : null,
+    grossProfit:      b.grossProfit != null ? r(b.grossProfit) : null,
+    grossMarginPct:   b.grossMarginPct ?? null,
+    revenueChainPct:  b.revenueChainPct ?? null,
+    adsCost:          b.adsCost != null ? r(b.adsCost) : null,
+    acosPct:          b.acosPct ?? null,
+    roas:             b.roas ?? null,
+    inventoryValue:   b.inventoryValue != null ? r(b.inventoryValue) : null,
+    backlog:          b.backlog ?? null,
+    orderExceptions:  b.orderExceptions ?? null,
+    shopRanking:      (b.shopRanking ?? []).slice(0, 12).map((s) => ({
+      shop: s.shopName, sales: r(s.sales),
+      adsCost: s.adsCost != null ? r(s.adsCost) : undefined,
+      grossProfit: s.grossProfit != null ? r(s.grossProfit) : undefined,
+      platform: s.platform, manager: s.manager,
+    })),
+    capturedEndpoints: b.capturedEndpoints,
+    note:             b.note ?? undefined,
+  });
+}
+
+async function toolDetectAnomalies(): Promise<string> {
+  const anomalies = await detectAnomalies();
+  if (!anomalies.length) {
+    return JSON.stringify({ count: 0, message: 'Không có bất thường nổi bật so với lịch sử gần đây.' });
+  }
+  return JSON.stringify({
+    count: anomalies.length,
+    anomalies: anomalies.slice(0, 15).map((a) => ({
+      severity: a.severity, scope: a.scope, metric: a.metric,
+      title: a.title, detail: a.detail, productCode: a.productCode,
+    })),
+  });
+}
+
+async function toolHistoryTrend(days: number): Promise<string> {
+  const series = await getDailyKpiSeries(days && days > 0 ? days : 14);
+  if (!series.length) return 'Chưa có lịch sử snapshot để vẽ xu hướng.';
+  return JSON.stringify({
+    days: series.length,
+    series: series.map((s) => ({
+      date: s.date, stockValue: r(s.stockValue), deadStockValue: r(s.deadStockValue),
+      lowStockCount: s.lowStockCount, slowCount: s.slowCount,
+      revenueDay: s.revenueDay != null ? r(s.revenueDay) : null,
+    })),
+  });
+}
+
+async function toolSimulatePurchase(query: string, qty: number, leadDays?: number): Promise<string> {
+  const res = await simulatePurchase(query, qty, leadDays);
+  return JSON.stringify(res);
+}
+
+async function toolChannelDashboard(channel: string): Promise<string> {
+  switch ((channel || '').toLowerCase()) {
+    case 'web': {
+      const c = (await buildWebDashboard()).currentMonth;
+      return JSON.stringify(c
+        ? { channel: 'web', month: c.monthLabel, target: r(c.targetRev), actual: r(c.actualRev), pctTarget: c.pctTarget, status: c.status, trafficAvg: r(c.trafficAvg), crPctAvg: c.crPctAvg }
+        : { channel: 'web', note: 'Chưa có dữ liệu kênh Web tháng này.' });
+    }
+    case 'shopee': {
+      const c = (await buildShopeeDashboard()).current;
+      return JSON.stringify(c
+        ? { channel: 'shopee', month: c.monthLabel, target: r(c.targetGMV), actual: r(c.actualGMV), pctTarget: c.pctTarget, status: c.status, orders: c.totalOrders, aov: r(c.avgAOV), crPct: c.avgCRPct }
+        : { channel: 'shopee', note: 'Chưa có dữ liệu Shopee tháng này.' });
+    }
+    case 'tiktok': {
+      const c = (await buildTikTokDashboard()).current;
+      return JSON.stringify(c
+        ? { channel: 'tiktok', month: c.monthLabel, target: r(c.targetTotal ?? 0), actualGMV: r(c.actualGMV ?? 0), actualNMV: r(c.actualNMV ?? 0), profit: r(c.profit ?? 0), pctTarget: c.pctTarget ?? 0, status: c.status ?? null }
+        : { channel: 'tiktok', note: 'Chưa có dữ liệu TikTok tháng này.' });
+    }
+    case 'facebook': {
+      const c = (await buildFacebookDashboard()).current;
+      return JSON.stringify(c
+        ? { channel: 'facebook', month: c.monthLabel, totalRevenue: r(c.totalRevenue), daysWithData: c.daysWithData, avgPerDay: r(c.avgPerDay), topProducts: (c.topProducts ?? []).slice(0, 5).map((p) => ({ sku: p.sku, name: p.name, revenue: r(p.revenue) })) }
+        : { channel: 'facebook', note: 'Chưa có dữ liệu Facebook tháng này.' });
+    }
+    default:
+      return 'Kênh không hợp lệ. Chọn: web | shopee | tiktok | facebook.';
+  }
+}
+
 /** Bộ điều phối tool — gọi từ agentService */
 export async function executeTool(toolName: string, input: Record<string, unknown>): Promise<string> {
   try {
@@ -255,6 +411,18 @@ export async function executeTool(toolName: string, input: Record<string, unknow
         return await toolPurchaseAdvisory();
       case 'get_revenue_pl':
         return await toolRevenuePL();
+      case 'get_business_overview':
+        return await toolBusinessOverview();
+      case 'detect_anomalies':
+        return await toolDetectAnomalies();
+      case 'get_history_trend':
+        return await toolHistoryTrend(Number(input.days ?? 14));
+      case 'simulate_purchase':
+        return await toolSimulatePurchase(String(input.query ?? ''), Number(input.qty ?? 0), input.leadDays != null ? Number(input.leadDays) : undefined);
+      case 'get_outcome_review':
+        return JSON.stringify(await buildOutcomeReview());
+      case 'get_channel_dashboard':
+        return await toolChannelDashboard(String(input.channel ?? ''));
       default:
         return `Tool không tồn tại: ${toolName}`;
     }

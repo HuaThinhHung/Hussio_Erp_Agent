@@ -5,6 +5,7 @@ export const metadata: Metadata = {
   title: 'HUSSIO ERP — AI Warehouse Agent',
   description: 'Hệ thống AI Agent quản lý kho hải ngoại Q-ERP: tồn kho, đơn xuất/nhập kho và thông báo Telegram cho thương hiệu HUSSIO.',
   keywords: 'HUSSIO, ERP, WMS, kho hàng, AI agent, Q-ERP, Glink, Telegram',
+  icons: { icon: '/hussio-logo.png', shortcut: '/hussio-logo.png', apple: '/hussio-logo.png' },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
