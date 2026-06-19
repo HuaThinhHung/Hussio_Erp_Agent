@@ -6,6 +6,7 @@ import AccessGate from '@/components/ui/AccessGate';
 import NotificationCenter from '@/components/ui/NotificationCenter';
 import ChatInput from '@/components/chat/ChatInput';
 import ChatMessage from '@/components/chat/ChatMessage';
+import SuggestedQuestions from '@/components/chat/SuggestedQuestions';
 import DashboardTab from '@/components/dashboard/DashboardTab';
 import BusinessOverviewTab from '@/components/dashboard/BusinessOverviewTab';
 import AiBrainTab from '@/components/dashboard/AiBrainTab';
@@ -177,6 +178,7 @@ export default function HomePage() {
               {messages.map((msg) => (
                 <ChatMessage key={msg.id} message={msg} onLinkClick={handleChatLinkClick} />
               ))}
+              {messages.length <= 1 && <SuggestedQuestions onPick={sendUserMessage} disabled={isLoading} />}
               <div ref={chatBottomRef} />
             </div>
 

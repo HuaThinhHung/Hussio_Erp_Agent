@@ -205,6 +205,19 @@ async function replyBusinessToday(): Promise<string> {
   return lines.join('\n');
 }
 
+async function replyShops(): Promise<string> {
+  const r = await getBusinessOverview();
+  const d = r?.data;
+  if (!d?.shopRanking?.length) return 'Chưa có dữ liệu xếp hạng shop. Vào tab **Tổng quan KD** bấm **Quét tổng quan**.';
+  const top = [...d.shopRanking].sort((a, b) => (b.sales ?? 0) - (a.sales ?? 0)).slice(0, 6);
+  return [
+    '**Xếp hạng shop theo doanh số:**',
+    ...top.map((s, i) => `${i + 1}. **${s.shopName || '—'}** — ${money(s.sales)}đ${s.grossProfit != null ? ` · lãi gộp ${money(s.grossProfit)}` : ''}`),
+    '',
+    '_Chi tiết ở tab **Tổng quan KD**._',
+  ].join('\n');
+}
+
 async function replyAnomalies(): Promise<string> {
   const r = await getAnomalies();
   const d = r?.data;
@@ -364,6 +377,9 @@ const INTENTS: BotIntent[] = [
   { id: 'data-profit', kind: 'data',
     test: (q) => kw(q, 'loi lo', 'loi nhuan', 'lai gop', 'bien loi nhuan', 'lai rong', 'lo khong', 'co lai'),
     reply: replyProfit },
+  { id: 'data-shops', kind: 'data',
+    test: (q) => kw(q, 'xep hang shop', 'shop nao', 'top shop', 'shop ban tot', 'shop tot nhat', 'shop manh'),
+    reply: replyShops },
   { id: 'data-business-today', kind: 'data',
     test: (q) => kw(q, 'hom nay', 'doanh so hom nay', 'tong quan kinh doanh', 'kinh doanh hom nay', 'ban hom nay', 'roas', 'chi phi ads', 'quang cao'),
     reply: replyBusinessToday },
