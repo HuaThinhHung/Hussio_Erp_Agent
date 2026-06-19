@@ -25,11 +25,11 @@ const numVN = (n: number) => (n ?? 0).toLocaleString('vi-VN');
 const fmtDays = (d: number) => (!d || d >= 999 ? '—' : `${numVN(Math.round(d))} ngày`);
 
 const ACTION_META: Record<AdvisorAction, { label: string; cls: string }> = {
-  BUY_URGENT: { label: 'NHẬP GẤP', cls: 'bg-rose-100 text-rose-700 border border-rose-200' },
-  BUY:        { label: 'NÊN NHẬP', cls: 'bg-emerald-100 text-emerald-700 border border-emerald-200' },
-  LIQUIDATE:  { label: 'XẢ HÀNG',  cls: 'bg-amber-100 text-amber-700 border border-amber-200' },
-  WATCH:      { label: 'THEO DÕI', cls: 'bg-sky-100 text-sky-700 border border-sky-200' },
-  HOLD:       { label: 'GIỮ',      cls: 'bg-navy-50 text-navy-600 border border-line' },
+  BUY_URGENT: { label: 'NHẬP GẤP', cls: 'bg-rose-500/15 text-rose-400 border border-rose-500/30' },
+  BUY:        { label: 'NÊN NHẬP', cls: 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30' },
+  LIQUIDATE:  { label: 'XẢ HÀNG',  cls: 'bg-amber-500/15 text-amber-400 border border-amber-500/30' },
+  WATCH:      { label: 'THEO DÕI', cls: 'bg-sky-500/15 text-sky-400 border border-sky-500/30' },
+  HOLD:       { label: 'GIỮ',      cls: 'bg-[#272735] text-[#c3c3cc] border border-white/10' },
 };
 
 export default function AdvisorTab({ onAskAI }: AdvisorTabProps) {
@@ -97,27 +97,27 @@ export default function AdvisorTab({ onAskAI }: AdvisorTabProps) {
         </>
       ) : !data ? (
         <div className="glass-panel p-10 text-center max-w-xl mx-auto">
-          <ShoppingCart strokeWidth={1.5} className="w-10 h-10 text-navy-300 mx-auto mb-3" />
-          <h3 className="text-base font-bold text-navy-800 font-display">Chưa có gợi ý nhập hàng</h3>
-          <p className="text-sm text-navy-600 mt-1.5 leading-relaxed">
+          <ShoppingCart strokeWidth={1.5} className="w-10 h-10 text-[#70707d] mx-auto mb-3" />
+          <h3 className="text-base font-bold text-[#ededf3] font-display">Chưa có gợi ý nhập hàng</h3>
+          <p className="text-sm text-[#c3c3cc] mt-1.5 leading-relaxed">
             Cần dữ liệu tồn kho Q-ERP. Dùng thanh phía trên: bấm <strong>“Đăng nhập Q-ERP”</strong> rồi <strong>“Quét ngay”</strong>.
           </p>
         </div>
       ) : (
         <>
           {/* Hero */}
-          <div className="relative overflow-hidden rounded-xl bg-navy-800 p-6 shadow-navy">
+          <div className="relative overflow-hidden rounded-xl bg-gradient-to-br from-[#1e1e2a] to-[#171721] p-6 shadow-[0_10px_30px_rgba(0,0,0,.35)]">
             <div className="relative z-10 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
               <div>
-                <span className="text-[12px] text-powder font-semibold">Gợi Ý Nhập Hàng · tự động từ tồn kho</span>
+                <span className="text-[12px] text-[#cdddff] font-semibold">Gợi Ý Nhập Hàng · tự động từ tồn kho</span>
                 <h1 className="text-2xl font-bold font-display text-white mt-1 tracking-tightish">
                   {numVN(data.kpi.buyCount)} mã nên nhập · {numVN(data.kpi.liquidateCount)} mã nên xả
                 </h1>
-                <p className="text-sm text-navy-200 mt-1 leading-relaxed max-w-lg">
+                <p className="text-sm text-[#c3c3cc] mt-1 leading-relaxed max-w-lg">
                   Tính theo tốc độ bán + thời gian nhập hàng ({data.params.leadTimeDays}+{data.params.safetyDays} ngày), trữ đủ bán ~{data.params.targetCoverDays} ngày. Không cần AI — chạy ngay.
                 </p>
                 {data.generatedAt && (
-                  <div className="flex items-center gap-1.5 mt-2 text-[12px] text-powder font-medium">
+                  <div className="flex items-center gap-1.5 mt-2 text-[12px] text-[#cdddff] font-medium">
                     <TrendingUp strokeWidth={1.75} className="w-3.5 h-3.5" />
                     Theo dữ liệu kho lúc {new Date(data.generatedAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}
                   </div>
@@ -125,11 +125,11 @@ export default function AdvisorTab({ onAskAI }: AdvisorTabProps) {
               </div>
               <div className="flex gap-2 flex-wrap">
                 <button onClick={exportCsv}
-                  className="flex items-center gap-2 px-4 py-2.5 rounded-md text-xs font-semibold transition-all border border-white/20 text-white hover:bg-white/10">
+                  className="flex items-center gap-2 px-4 py-2.5 rounded-md text-xs font-semibold transition-all border border-white/15 text-[#ededf3] hover:bg-[#272735]">
                   <Download strokeWidth={1.75} className="w-3.5 h-3.5" /> Xuất danh sách nhập (CSV)
                 </button>
                 <button onClick={askAI}
-                  className="flex items-center gap-2 bg-white hover:bg-cream text-navy-800 px-4 py-2.5 rounded-md text-xs font-semibold transition-all">
+                  className="flex items-center gap-2 bg-[#5266eb] hover:brightness-110 text-white px-4 py-2.5 rounded-md text-xs font-semibold transition-all">
                   <Sparkles strokeWidth={1.75} className="w-3.5 h-3.5" /> AI tư vấn sâu
                 </button>
               </div>
@@ -139,30 +139,30 @@ export default function AdvisorTab({ onAskAI }: AdvisorTabProps) {
           {/* KPI */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4 stagger-in">
             <Kpi icon={<ShoppingCart strokeWidth={1.75} className="w-4 h-4" />} label="Vốn cần để nhập"
-              value={vndShort(data.kpi.buyValue) + ' đ'} sub={`${numVN(data.kpi.buyCount)} mã cần nhập`} valueClass="text-emerald-600" />
+              value={vndShort(data.kpi.buyValue) + ' đ'} sub={`${numVN(data.kpi.buyCount)} mã cần nhập`} valueClass="text-emerald-400" />
             <Kpi icon={<PackageX strokeWidth={1.75} className="w-4 h-4" />} label="Vốn đọng nên xả"
-              value={vndShort(data.kpi.liquidateValue) + ' đ'} sub={`${numVN(data.kpi.liquidateCount)} mã bán chậm`} valueClass="text-rose-600" />
+              value={vndShort(data.kpi.liquidateValue) + ' đ'} sub={`${numVN(data.kpi.liquidateCount)} mã bán chậm`} valueClass="text-rose-400" />
             <Kpi icon={<TrendingUp strokeWidth={1.75} className="w-4 h-4" />} label="Vòng quay tồn kho"
               value={data.kpi.turnover > 0 ? `${data.kpi.turnover} lần/th` : '—'}
-              sub={turnoverDays ? `≈ ${numVN(turnoverDays)} ngày tồn` : 'chưa đủ dữ liệu'} valueClass="text-navy-800" />
+              sub={turnoverDays ? `≈ ${numVN(turnoverDays)} ngày tồn` : 'chưa đủ dữ liệu'} valueClass="text-[#ededf3]" />
             <Kpi icon={<Wallet strokeWidth={1.75} className="w-4 h-4" />} label="Biên lợi nhuận tháng"
               value={pl ? `${pl.totals.marginPct}%` : '—'}
-              sub={pl ? `LN ${vndShort(pl.totals.profit)}đ` : 'từ Google Sheet'} valueClass={pl && pl.totals.marginPct >= 0 ? 'text-emerald-600' : 'text-rose-600'} />
+              sub={pl ? `LN ${vndShort(pl.totals.profit)}đ` : 'từ Google Sheet'} valueClass={pl && pl.totals.marginPct >= 0 ? 'text-emerald-400' : 'text-rose-400'} />
           </div>
 
           {/* Bảng Nên nhập */}
           <AdvisorTable
             title="Nên nhập" subtitle="Sắp hết nhưng đang bán tốt — ưu tiên nhập"
-            icon={<ShoppingCart strokeWidth={1.75} className="w-4 h-4 text-emerald-600" />}
+            icon={<ShoppingCart strokeWidth={1.75} className="w-4 h-4 text-emerald-400" />}
             accent="border-t-emerald-400" items={data.buyList} mode="buy" />
 
           {/* Bảng Nên xả */}
           <AdvisorTable
             title="Nên xả / giảm giá" subtitle="Tồn lâu, gần như không bán — giải phóng vốn đọng"
-            icon={<PackageX strokeWidth={1.75} className="w-4 h-4 text-amber-600" />}
+            icon={<PackageX strokeWidth={1.75} className="w-4 h-4 text-amber-400" />}
             accent="border-t-amber-400" items={data.liquidateList} mode="liquidate" />
 
-          <p className="text-[12px] text-navy-500 flex items-start gap-1.5 px-1">
+          <p className="text-[12px] text-[#c3c3cc] flex items-start gap-1.5 px-1">
             <Lightbulb strokeWidth={1.75} className="w-3.5 h-3.5 mt-0.5 shrink-0" />
             Gợi ý mang tính tham khảo (tính theo tốc độ bán 30 ngày). Bấm “AI tư vấn sâu” để Claude phân tích kỹ hơn theo mùa vụ &amp; ngân sách.
           </p>
@@ -181,21 +181,21 @@ function AdvisorTable({ title, subtitle, icon, accent, items, mode }: {
         <div className="flex items-center gap-2">
           {icon}
           <div>
-            <h3 className="text-sm font-bold text-navy-800 leading-tight">{title}</h3>
-            <p className="text-[12px] text-navy-600 leading-tight mt-0.5">{subtitle}</p>
+            <h3 className="text-sm font-bold text-[#ededf3] leading-tight">{title}</h3>
+            <p className="text-[12px] text-[#c3c3cc] leading-tight mt-0.5">{subtitle}</p>
           </div>
         </div>
-        <span className="text-[12px] font-semibold text-navy-500 bg-cream border border-line px-2 py-0.5 rounded-full">{items.length}</span>
+        <span className="text-[12px] font-semibold text-[#c3c3cc] bg-[#272735] border border-white/10 px-2 py-0.5 rounded-full">{items.length}</span>
       </div>
 
       {items.length === 0 ? (
-        <div className="py-8 text-center text-sm text-navy-500">Không có mã nào trong nhóm này — kho đang ổn.</div>
+        <div className="py-8 text-center text-sm text-[#c3c3cc]">Không có mã nào trong nhóm này — kho đang ổn.</div>
       ) : (
         <>
         <div className="hidden md:block overflow-x-auto max-h-[440px] overflow-y-auto scrollbar-thin -mx-1 px-1">
           <table className="w-full text-left border-collapse">
-            <thead className="sticky top-0 bg-white z-10">
-              <tr className="border-b border-line text-[11px] text-navy-500">
+            <thead className="sticky top-0 bg-[#1e1e2a] z-10">
+              <tr className="border-b border-white/10 text-[11px] text-[#c3c3cc]">
                 <th className="py-2 pr-2 font-semibold">Mã / Tên</th>
                 <th className="py-2 px-2 font-semibold text-center">Đề xuất</th>
                 {mode === 'buy' ? (
@@ -208,10 +208,10 @@ function AdvisorTable({ title, subtitle, icon, accent, items, mode }: {
             </thead>
             <tbody className="text-sm">
               {items.map((it, idx) => (
-                <tr key={it.productCode + idx} className="border-b border-line/60 hover:bg-cream/50 align-top">
+                <tr key={it.productCode + idx} className="border-b border-white/10 hover:bg-[#272735] align-top">
                   <td className="py-2 pr-2 max-w-[200px]">
-                    <div className="font-semibold text-navy-800 text-[13px]">{it.productCode}</div>
-                    <div className="text-[12px] text-navy-500 truncate" title={it.productName}>{it.productName}</div>
+                    <div className="font-semibold text-[#ededf3] text-[13px]">{it.productCode}</div>
+                    <div className="text-[12px] text-[#c3c3cc] truncate" title={it.productName}>{it.productName}</div>
                   </td>
                   <td className="py-2 px-2 text-center">
                     <span className={cn('inline-block text-[10px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap', ACTION_META[it.action].cls)}>
@@ -220,19 +220,19 @@ function AdvisorTable({ title, subtitle, icon, accent, items, mode }: {
                   </td>
                   {mode === 'buy' ? (
                     <>
-                      <Td className={it.availableQty <= 0 ? 'text-rose-600 font-bold' : ''}>{numVN(it.availableQty)}</Td>
+                      <Td className={it.availableQty <= 0 ? 'text-rose-400 font-bold' : ''}>{numVN(it.availableQty)}</Td>
                       <Td>{it.avgDailySales.toFixed(1)}</Td>
-                      <Td className="text-amber-600 font-medium">{fmtDays(it.daysLeft)}</Td>
-                      <Td strong className="text-emerald-700">{numVN(it.suggestedQty)}</Td>
+                      <Td className="text-amber-400 font-medium">{fmtDays(it.daysLeft)}</Td>
+                      <Td strong className="text-emerald-400">{numVN(it.suggestedQty)}</Td>
                     </>
                   ) : (
                     <>
                       <Td>{numVN(it.availableQty)}</Td>
-                      <Td strong className="text-rose-600">{vndShort(it.stockValue)}</Td>
+                      <Td strong className="text-rose-400">{vndShort(it.stockValue)}</Td>
                       <Td>{it.ageDays ? `${numVN(it.ageDays)}N` : '—'}</Td>
                     </>
                   )}
-                  <td className="py-2 pl-2 text-[12px] text-navy-600 leading-snug">{it.reason}</td>
+                  <td className="py-2 pl-2 text-[12px] text-[#c3c3cc] leading-snug">{it.reason}</td>
                 </tr>
               ))}
             </tbody>
@@ -242,11 +242,11 @@ function AdvisorTable({ title, subtitle, icon, accent, items, mode }: {
         {/* ── Mobile: thẻ xếp dọc ────────────────────────── */}
         <div className="md:hidden space-y-2.5 max-h-[460px] overflow-y-auto scrollbar-thin -mx-1 px-1">
           {items.map((it, idx) => (
-            <div key={it.productCode + idx} className="border border-line rounded-lg p-3 bg-white active:bg-cream/50">
+            <div key={it.productCode + idx} className="border border-white/10 rounded-lg p-3 bg-[#1e1e2a] active:bg-[#272735]">
               <div className="flex items-start justify-between gap-2 mb-2">
                 <div className="min-w-0">
-                  <div className="font-semibold text-navy-800 text-[13px]">{it.productCode}</div>
-                  <div className="text-[12px] text-navy-500 truncate" title={it.productName}>{it.productName}</div>
+                  <div className="font-semibold text-[#ededf3] text-[13px]">{it.productCode}</div>
+                  <div className="text-[12px] text-[#c3c3cc] truncate" title={it.productName}>{it.productName}</div>
                 </div>
                 <span className={cn('shrink-0 text-[10px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap', ACTION_META[it.action].cls)}>
                   {ACTION_META[it.action].label}
@@ -255,21 +255,21 @@ function AdvisorTable({ title, subtitle, icon, accent, items, mode }: {
               <div className="grid grid-cols-4 gap-1.5 text-center mb-2">
                 {mode === 'buy' ? (
                   <>
-                    <CardStat label="Tồn" value={numVN(it.availableQty)} cls={it.availableQty <= 0 ? 'text-rose-600' : 'text-navy-800'} />
+                    <CardStat label="Tồn" value={numVN(it.availableQty)} cls={it.availableQty <= 0 ? 'text-rose-400' : 'text-[#ededf3]'} />
                     <CardStat label="Bán/ngày" value={it.avgDailySales.toFixed(1)} />
-                    <CardStat label="Còn" value={fmtDays(it.daysLeft)} cls="text-amber-600" />
-                    <CardStat label="SL nhập" value={numVN(it.suggestedQty)} cls="text-emerald-700" />
+                    <CardStat label="Còn" value={fmtDays(it.daysLeft)} cls="text-amber-400" />
+                    <CardStat label="SL nhập" value={numVN(it.suggestedQty)} cls="text-emerald-400" />
                   </>
                 ) : (
                   <>
                     <CardStat label="Tồn" value={numVN(it.availableQty)} />
-                    <CardStat label="Vốn đọng" value={vndShort(it.stockValue)} cls="text-rose-600" />
+                    <CardStat label="Vốn đọng" value={vndShort(it.stockValue)} cls="text-rose-400" />
                     <CardStat label="Tuổi" value={it.ageDays ? `${numVN(it.ageDays)}N` : '—'} />
                     <div />
                   </>
                 )}
               </div>
-              <p className="text-[12px] text-navy-600 leading-snug">{it.reason}</p>
+              <p className="text-[12px] text-[#c3c3cc] leading-snug">{it.reason}</p>
             </div>
           ))}
         </div>
@@ -280,15 +280,15 @@ function AdvisorTable({ title, subtitle, icon, accent, items, mode }: {
 }
 
 const CardStat = ({ label, value, cls }: { label: string; value: string; cls?: string }) => (
-  <div className="bg-cream/60 rounded-md py-1.5 px-1">
-    <div className="text-[9px] text-navy-500 leading-tight">{label}</div>
-    <div className={cn('text-[13px] font-bold leading-tight mt-0.5', cls ?? 'text-navy-700')}>{value}</div>
+  <div className="bg-[#272735] rounded-md py-1.5 px-1">
+    <div className="text-[9px] text-[#c3c3cc] leading-tight">{label}</div>
+    <div className={cn('text-[13px] font-bold leading-tight mt-0.5', cls ?? 'text-[#ededf3]')}>{value}</div>
   </div>
 );
 
 const Th = ({ children }: { children: React.ReactNode }) => <th className="py-2 px-2 font-semibold text-right whitespace-nowrap">{children}</th>;
 const Td = ({ children, strong, className }: { children: React.ReactNode; strong?: boolean; className?: string }) => (
-  <td className={cn('py-2 px-2 text-right whitespace-nowrap', strong ? 'font-semibold text-navy-800' : 'text-navy-600', className)}>{children}</td>
+  <td className={cn('py-2 px-2 text-right whitespace-nowrap', strong ? 'font-semibold text-[#ededf3]' : 'text-[#c3c3cc]', className)}>{children}</td>
 );
 
 function Kpi({ icon, label, value, sub, valueClass }: {
@@ -297,12 +297,12 @@ function Kpi({ icon, label, value, sub, valueClass }: {
   return (
     <div className="glass-panel p-5">
       <div className="flex justify-between items-start">
-        <span className="text-[12px] font-semibold text-navy-600 leading-tight">{label}</span>
-        <span className="bg-navy-50 w-8 h-8 rounded-md flex items-center justify-center border border-line text-navy-600 shrink-0">{icon}</span>
+        <span className="text-[12px] font-semibold text-[#c3c3cc] leading-tight">{label}</span>
+        <span className="bg-[#272735] w-8 h-8 rounded-md flex items-center justify-center border border-white/10 text-[#c3c3cc] shrink-0">{icon}</span>
       </div>
       <div className={cn('text-xl font-bold font-display mt-3 tracking-tightish', valueClass)}>{value}</div>
-      <div className="text-[12px] text-navy-600 mt-1.5 flex items-center gap-1.5">
-        <span className="w-1.5 h-1.5 rounded-full bg-navy-300" />{sub}
+      <div className="text-[12px] text-[#c3c3cc] mt-1.5 flex items-center gap-1.5">
+        <span className="w-1.5 h-1.5 rounded-full bg-[#70707d]" />{sub}
       </div>
     </div>
   );

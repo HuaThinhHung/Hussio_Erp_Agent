@@ -63,37 +63,32 @@ export default function Sidebar({ activeTab, setActiveTab, serverOnline }: Sideb
   return (
     <aside
       className={cn(
-        'bg-navy-800 text-navy-100 flex flex-col h-[100dvh] shrink-0 select-none',
+        'bg-[#171721] text-[#ededf3] border-r border-white/10 flex flex-col h-[100dvh] shrink-0 select-none',
         'transition-[width] duration-300 ease-in-out overflow-hidden',
         collapsed ? 'w-[60px]' : 'w-[224px]'
       )}
     >
       {/* ── Brand + Toggle ──────────────────────────────────── */}
       <div className={cn(
-        'border-b border-white/10 flex items-center',
-        collapsed ? 'px-3 pt-4 pb-3 flex-col gap-3' : 'px-5 pt-5 pb-4 gap-3 justify-between'
+        'border-b border-white/10 relative',
+        collapsed ? 'px-3 pt-4 pb-3 flex flex-col items-center gap-3' : 'px-5 pt-6 pb-5'
       )}>
-        {/* Logo */}
-        <div className="flex items-center gap-3 min-w-0">
+        {/* Logo (+ tagline khi mở rộng) */}
+        {collapsed ? (
           <Logo size={36} dark />
-          <div
-            className={cn(
-              'transition-all duration-300 overflow-hidden whitespace-nowrap',
-              collapsed ? 'w-0 opacity-0' : 'w-auto opacity-100'
-            )}
-          >
-            <h1 className="text-[13px] font-bold text-white font-display leading-tight">HUSSIO</h1>
-            <p className="text-[11px] text-navy-300 font-medium mt-0.5">ERP · WMS · AI Agent</p>
+        ) : (
+          <div className="min-w-0">
+            <Logo size={84} dark />
+            <p className="text-[11px] text-[#70707d] font-medium mt-2 whitespace-nowrap">ERP · WMS · AI Agent</p>
           </div>
-        </div>
+        )}
 
         {/* Toggle button */}
         <button
           onClick={() => setCollapsed(!collapsed)}
           className={cn(
-            'shrink-0 flex items-center justify-center rounded-md transition-colors',
-            'w-7 h-7 text-navy-300 hover:text-white hover:bg-white/10',
-            collapsed && 'mt-1'
+            'flex items-center justify-center rounded-md transition-colors w-7 h-7 text-[#70707d] hover:text-[#ededf3] hover:bg-white/5',
+            !collapsed && 'absolute top-4 right-3'
           )}
           title={collapsed ? 'Mở sidebar' : 'Thu gọn sidebar'}
           aria-label={collapsed ? 'Mở sidebar' : 'Thu gọn sidebar'}
@@ -109,7 +104,7 @@ export default function Sidebar({ activeTab, setActiveTab, serverOnline }: Sideb
       <nav className="flex-1 px-2 py-4 space-y-1 overflow-y-auto scrollbar-hide">
 
         {!collapsed && (
-          <p className="text-[11px] text-navy-400 font-bold px-2 mb-3 whitespace-nowrap">Bảng điều khiển</p>
+          <p className="text-[11px] text-[#70707d] font-bold px-2 mb-3 whitespace-nowrap">Bảng điều khiển</p>
         )}
         {collapsed && <div className="h-3" />}
 
@@ -132,7 +127,7 @@ export default function Sidebar({ activeTab, setActiveTab, serverOnline }: Sideb
         <div className="my-3 h-px bg-white/10" />
 
         {!collapsed && (
-          <p className="text-[11px] text-navy-400 font-bold px-2 mb-3 whitespace-nowrap">Kênh bán hàng</p>
+          <p className="text-[11px] text-[#70707d] font-bold px-2 mb-3 whitespace-nowrap">Kênh bán hàng</p>
         )}
 
         {CHANNELS.map(({ id, label, sub, icon: Icon }) => {
@@ -183,7 +178,7 @@ export default function Sidebar({ activeTab, setActiveTab, serverOnline }: Sideb
             </div>
             <div className="min-w-0">
               <p className="text-[13px] font-bold text-white leading-tight truncate">{displayName}</p>
-              <p className="text-[11px] text-navy-300 font-medium truncate mt-0.5">{displayRole}</p>
+              <p className="text-[11px] text-[#70707d] font-medium truncate mt-0.5">{displayRole}</p>
             </div>
           </div>
         ) : (
@@ -200,14 +195,14 @@ export default function Sidebar({ activeTab, setActiveTab, serverOnline }: Sideb
             <button
               onClick={logout}
               title="Đăng xuất"
-              className="w-full flex items-center justify-center py-1.5 rounded-md text-navy-300 hover:text-white hover:bg-white/10 transition-colors"
+              className="w-full flex items-center justify-center py-1.5 rounded-md text-[#70707d] hover:text-[#ededf3] hover:bg-white/5 transition-colors"
             >
               <LogOut strokeWidth={1.75} className="w-3.5 h-3.5" />
             </button>
           ) : (
             <button
               onClick={logout}
-              className="w-full flex items-center gap-2 px-3 py-2 rounded-md text-[12px] font-medium text-navy-300 hover:text-white hover:bg-white/10 transition-colors"
+              className="w-full flex items-center gap-2 px-3 py-2 rounded-md text-[12px] font-medium text-[#70707d] hover:text-[#ededf3] hover:bg-white/5 transition-colors"
             >
               <LogOut strokeWidth={1.75} className="w-3.5 h-3.5" /> Đăng xuất
             </button>
@@ -238,28 +233,28 @@ function NavItem({ label, sub, icon: Icon, isActive, collapsed, onClick }: NavIt
         'w-full flex items-center gap-3 rounded-md text-left transition-all duration-200 group',
         collapsed ? 'justify-center px-0 py-2.5' : 'px-3 py-2.5',
         isActive
-          ? 'bg-white text-navy-800 shadow-sm'
-          : 'text-navy-200 hover:text-white hover:bg-white/10'
+          ? 'bg-[#5266eb] text-white shadow-sm hover:brightness-110'
+          : 'text-[#c3c3cc] hover:text-[#ededf3] hover:bg-white/5'
       )}
     >
       <Icon
         strokeWidth={1.75}
         className={cn(
           'w-4 h-4 shrink-0',
-          isActive ? 'text-navy-800' : 'text-navy-300 group-hover:text-white'
+          isActive ? 'text-white' : 'text-[#70707d] group-hover:text-[#ededf3]'
         )}
       />
       {!collapsed && (
         <div className="min-w-0 flex-1 overflow-hidden">
           <div className={cn(
             'text-[13px] font-semibold leading-tight whitespace-nowrap',
-            isActive ? 'text-navy-800' : ''
+            isActive ? 'text-white' : ''
           )}>
             {label}
           </div>
           <div className={cn(
             'text-[11px] leading-tight mt-0.5 font-medium whitespace-nowrap',
-            isActive ? 'text-navy-500' : 'text-navy-400 group-hover:text-navy-200'
+            isActive ? 'text-[#cdddff]' : 'text-[#70707d] group-hover:text-[#c3c3cc]'
           )}>
             {sub}
           </div>
@@ -273,10 +268,10 @@ function NavItem({ label, sub, icon: Icon, isActive, collapsed, onClick }: NavIt
 function StatusRow({ icon, label, online }: { icon: React.ReactNode; label: string; online: boolean }) {
   return (
     <div className="flex items-center justify-between text-[11px]">
-      <span className="flex items-center gap-1.5 text-navy-300">{icon} {label}</span>
+      <span className="flex items-center gap-1.5 text-[#c3c3cc]">{icon} {label}</span>
       <span className="flex items-center gap-1">
         <span className={cn('w-1.5 h-1.5 rounded-full', online ? 'bg-emerald-400' : 'bg-rose-400')} />
-        <span className={online ? 'text-emerald-300' : 'text-rose-300'}>{online ? 'Online' : 'Offline'}</span>
+        <span className={online ? 'text-emerald-400' : 'text-rose-400'}>{online ? 'Online' : 'Offline'}</span>
       </span>
     </div>
   );

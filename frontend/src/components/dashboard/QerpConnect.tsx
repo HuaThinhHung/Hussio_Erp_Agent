@@ -75,17 +75,17 @@ export default function QerpConnect({ onScraped }: QerpConnectProps) {
         {/* Trạng thái */}
         <div className="flex items-center gap-2.5 min-w-0">
           {waiting ? (
-            <Loader2 strokeWidth={2} className="w-4 h-4 text-sky-600 animate-spin shrink-0" />
+            <Loader2 strokeWidth={2} className="w-4 h-4 text-sky-400 animate-spin shrink-0" />
           ) : connected ? (
-            <CheckCircle2 strokeWidth={2} className="w-4 h-4 text-emerald-600 shrink-0" />
+            <CheckCircle2 strokeWidth={2} className="w-4 h-4 text-emerald-400 shrink-0" />
           ) : (
-            <AlertTriangle strokeWidth={2} className="w-4 h-4 text-amber-600 shrink-0" />
+            <AlertTriangle strokeWidth={2} className="w-4 h-4 text-amber-400 shrink-0" />
           )}
           <div className="min-w-0">
-            <div className="text-[13px] font-semibold text-navy-800 leading-tight">
+            <div className="text-[13px] font-semibold text-[#ededf3] leading-tight">
               {waiting ? 'Đang chờ đăng nhập Q-ERP…' : connected ? 'Q-ERP đã kết nối' : 'Q-ERP chưa kết nối'}
             </div>
-            <div className="text-[12px] text-navy-600 leading-tight mt-0.5 truncate">
+            <div className="text-[12px] text-[#c3c3cc] leading-tight mt-0.5 truncate">
               {msg
                 ? msg
                 : connected
@@ -99,12 +99,12 @@ export default function QerpConnect({ onScraped }: QerpConnectProps) {
         <div className="flex items-center gap-2 shrink-0">
           {connected && (
             <button onClick={handleScrape} disabled={scraping || waiting}
-              className={cn('inline-flex items-center gap-1.5 px-3 py-2 rounded-md text-xs font-semibold transition-all bg-navy-800 text-white hover:bg-navy-700', (scraping || waiting) && 'opacity-60 cursor-not-allowed')}>
+              className={cn('inline-flex items-center gap-1.5 px-3 py-2 rounded-md text-xs font-semibold transition-all bg-[#5266eb] text-white hover:brightness-110', (scraping || waiting) && 'opacity-60 cursor-not-allowed')}>
               <RotateCw strokeWidth={1.75} className={cn('w-3.5 h-3.5', scraping && 'animate-spin')} /> {scraping ? 'Đang quét…' : 'Quét ngay'}
             </button>
           )}
           <button onClick={handleLogin} disabled={waiting}
-            className={cn('inline-flex items-center gap-1.5 px-3 py-2 rounded-md text-xs font-semibold transition-all border', connected ? 'border-line text-navy-600 hover:border-navy-300' : 'border-navy-800 bg-navy-800 text-white hover:bg-navy-700', waiting && 'opacity-60 cursor-not-allowed')}>
+            className={cn('inline-flex items-center gap-1.5 px-3 py-2 rounded-md text-xs font-semibold transition-all border', connected ? 'border-white/15 text-[#ededf3] hover:bg-[#272735]' : 'border-[#5266eb] bg-[#5266eb] text-white hover:brightness-110', waiting && 'opacity-60 cursor-not-allowed')}>
             <LogIn strokeWidth={1.75} className="w-3.5 h-3.5" /> {connected ? 'Đăng nhập lại' : 'Đăng nhập Q-ERP'}
           </button>
         </div>

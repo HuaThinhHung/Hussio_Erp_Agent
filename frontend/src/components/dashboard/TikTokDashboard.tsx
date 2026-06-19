@@ -27,12 +27,12 @@ const moneyShort = (n: number): string => {
 };
 
 const STATUS_META: Record<'exceed' | 'met' | 'miss', { label: string; cls: string }> = {
-  exceed: { label: 'Vượt',      cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
-  met:    { label: 'Đạt',       cls: 'bg-sky-50 text-sky-700 border-sky-200' },
-  miss:   { label: 'Không đạt', cls: 'bg-rose-50 text-rose-700 border-rose-200' },
+  exceed: { label: 'Vượt',      cls: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' },
+  met:    { label: 'Đạt',       cls: 'bg-sky-500/15 text-sky-400 border-sky-500/30' },
+  miss:   { label: 'Không đạt', cls: 'bg-rose-500/15 text-rose-400 border-rose-500/30' },
 };
 
-const SOURCE_COLORS = { affiliate: '#1B2A41', vsa: '#46597b', ttms: '#C9A961', livestream: '#6E1F2A' };
+const SOURCE_COLORS = { affiliate: '#5266eb', vsa: '#cdddff', ttms: '#d8b878', livestream: '#c3c3cc' };
 const SOURCE_LABELS = { affiliate: 'AFFILIATE', vsa: 'VSA-INHOUSE', ttms: 'TTMS', livestream: 'LIVESTREAM' };
 
 export default function TikTokDashboard({ onViewRaw }: Props) {
@@ -77,20 +77,20 @@ export default function TikTokDashboard({ onViewRaw }: Props) {
 
   if (loading) return <ChannelDashboardSkeleton />;
   if (error) return (
-    <div className="bg-white border border-line rounded-md p-8 text-center">
-      <AlertTriangle strokeWidth={1.5} className="w-10 h-10 text-navy-300 mx-auto mb-3" />
-      <h3 className="text-sm font-bold font-display text-navy-800">Không tải được dashboard</h3>
-      <p className="text-[12px] text-navy-500 mt-1">{error}</p>
-      <button onClick={() => fetchData()} className="mt-4 text-[12px] font-medium text-navy-700 hover:text-navy-800 border border-line hover:border-navy-300 px-3 py-1.5 rounded-md transition-colors inline-flex items-center gap-1.5">
+    <div className="bg-[#1e1e2a] border border-white/10 rounded-md p-8 text-center">
+      <AlertTriangle strokeWidth={1.5} className="w-10 h-10 text-[#70707d] mx-auto mb-3" />
+      <h3 className="text-sm font-bold font-display text-[#ededf3]">Không tải được dashboard</h3>
+      <p className="text-[12px] text-[#c3c3cc] mt-1">{error}</p>
+      <button onClick={() => fetchData()} className="mt-4 text-[12px] font-medium text-[#ededf3] hover:bg-[#272735] border border-white/15 hover:border-white/15 px-3 py-1.5 rounded-md transition-colors inline-flex items-center gap-1.5">
         <RefreshCw strokeWidth={1.75} className="w-3.5 h-3.5" /> Tải lại
       </button>
     </div>
   );
   if (!data || !shown) return (
-    <div className="bg-white border border-line rounded-md p-8 text-center">
-      <Inbox strokeWidth={1.5} className="w-10 h-10 text-navy-300 mx-auto mb-3" />
-      <h3 className="text-sm font-bold font-display text-navy-800">Chưa có dữ liệu</h3>
-      <p className="text-[12px] text-navy-500 mt-1">Chưa có số liệu TikTok để hiển thị.</p>
+    <div className="bg-[#1e1e2a] border border-white/10 rounded-md p-8 text-center">
+      <Inbox strokeWidth={1.5} className="w-10 h-10 text-[#70707d] mx-auto mb-3" />
+      <h3 className="text-sm font-bold font-display text-[#ededf3]">Chưa có dữ liệu</h3>
+      <p className="text-[12px] text-[#c3c3cc] mt-1">Chưa có số liệu TikTok để hiển thị.</p>
     </div>
   );
 
@@ -124,10 +124,10 @@ export default function TikTokDashboard({ onViewRaw }: Props) {
   return (
     <div className="space-y-4">
       {/* Header */}
-      <div className="bg-white border border-line rounded-md px-4 py-3 flex items-center justify-between flex-wrap gap-3">
+      <div className="bg-[#1e1e2a] border border-white/10 rounded-md px-4 py-3 flex items-center justify-between flex-wrap gap-3">
         <div className="flex items-center gap-2 flex-wrap">
-          <CalendarDays strokeWidth={1.75} className="w-4 h-4 text-navy-600" />
-          <span className="text-[12px] text-navy-600 font-semibold">Tháng:</span>
+          <CalendarDays strokeWidth={1.75} className="w-4 h-4 text-[#c3c3cc]" />
+          <span className="text-[12px] text-[#c3c3cc] font-semibold">Tháng:</span>
           <div className="flex flex-wrap gap-1">
             {data.allMonths.map((m) => (
               <button key={m.month}
@@ -135,8 +135,8 @@ export default function TikTokDashboard({ onViewRaw }: Props) {
                 className={cn(
                   'text-[12px] px-2.5 py-1 rounded-md border transition-colors font-medium',
                   m.month === shown.month
-                    ? 'bg-navy-800 text-white border-navy-800'
-                    : 'bg-white text-navy-600 border-line hover:border-navy-300',
+                    ? 'bg-[#5266eb] text-white border-[#5266eb] hover:brightness-110'
+                    : 'bg-transparent text-[#c3c3cc] border-white/15 hover:bg-[#272735]',
                 )}>
                 T{m.month}
                 {m.month === data.current?.month && (
@@ -147,11 +147,11 @@ export default function TikTokDashboard({ onViewRaw }: Props) {
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <button onClick={() => fetchData()} className="text-[12px] font-medium text-navy-700 hover:text-navy-800 border border-line hover:border-navy-300 px-2.5 py-1.5 rounded-md transition-colors flex items-center gap-1.5">
+          <button onClick={() => fetchData()} className="text-[12px] font-medium text-[#ededf3] hover:bg-[#272735] border border-white/15 px-2.5 py-1.5 rounded-md transition-colors flex items-center gap-1.5">
             <RefreshCw strokeWidth={1.75} className="w-3.5 h-3.5" /> Tải lại
           </button>
           {onViewRaw && (
-            <button onClick={onViewRaw} className="text-[12px] font-medium text-navy-700 hover:text-navy-800 border border-line hover:border-navy-300 px-2.5 py-1.5 rounded-md transition-colors flex items-center gap-1.5">
+            <button onClick={onViewRaw} className="text-[12px] font-medium text-[#ededf3] hover:bg-[#272735] border border-white/15 px-2.5 py-1.5 rounded-md transition-colors flex items-center gap-1.5">
               <FileSpreadsheet strokeWidth={1.75} className="w-3.5 h-3.5" /> Xem file gốc
             </button>
           )}
@@ -160,16 +160,16 @@ export default function TikTokDashboard({ onViewRaw }: Props) {
 
       {/* KPI cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 stagger-in">
-        <KpiCard icon={<Target strokeWidth={1.75} className="w-4 h-4 text-navy-600" />}
+        <KpiCard icon={<Target strokeWidth={1.75} className="w-4 h-4 text-[#c3c3cc]" />}
                  label="Mục tiêu NMV" value={shown.targetTotal ? moneyShort(shown.targetTotal) : '—'}
                  sub={shown.targetTotal ? `Tháng ${shown.month}` : 'Chưa có target'} />
-        <KpiCard icon={<TrendingUp strokeWidth={1.75} className="w-4 h-4 text-emerald-600" />}
+        <KpiCard icon={<TrendingUp strokeWidth={1.75} className="w-4 h-4 text-emerald-400" />}
                  label="Đã đạt NMV" value={shown.actualNMV ? moneyShort(shown.actualNMV) : '—'}
                  sub={shown.actualNMV ? `GMV ${moneyShort(shown.actualGMV!)} · Hoàn ${moneyShort(shown.actualRefund!)}` : 'Chưa có actual'} />
-        <KpiCard icon={<Percent strokeWidth={1.75} className="w-4 h-4 text-amber-600" />}
+        <KpiCard icon={<Percent strokeWidth={1.75} className="w-4 h-4 text-amber-400" />}
                  label="% Đạt" value={shown.pctTarget ? `${shown.pctTarget}%` : '—'}
                  badge={meta && <span className={cn('text-[11px] font-bold px-2 py-0.5 rounded border', meta.cls)}>{meta.label}</span>} />
-        <KpiCard icon={<Wallet strokeWidth={1.75} className="w-4 h-4 text-rose-600" />}
+        <KpiCard icon={<Wallet strokeWidth={1.75} className="w-4 h-4 text-rose-400" />}
                  label="Lãi gộp (NMV − Giá vốn)" value={shown.profit ? moneyShort(shown.profit) : '—'}
                  sub={shown.profit ? `Margin ${marginPct}% · COGS ${moneyShort(shown.actualCOGS!)}` : 'Chưa có actual'} />
       </div>
@@ -177,30 +177,30 @@ export default function TikTokDashboard({ onViewRaw }: Props) {
       {/* Chart + pie */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <div className="lg:col-span-2 glass-panel rounded-md p-4">
-          <h3 className="text-sm font-bold font-display text-navy-800 mb-1">NMV theo ngày · {shown.monthLabel}</h3>
-          <p className="text-[11px] text-navy-500 mb-3">Xám = Target NMV · Navy = Actual NMV · Đường vàng = GMV</p>
+          <h3 className="text-sm font-bold font-display text-[#ededf3] mb-1">NMV theo ngày · {shown.monthLabel}</h3>
+          <p className="text-[11px] text-[#c3c3cc] mb-3">Xám = Target NMV · Navy = Actual NMV · Đường vàng = GMV</p>
           <ResponsiveContainer width="100%" height={260}>
             <ComposedChart data={chartData} margin={{ top: 8, right: 16, left: -8, bottom: 4 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#EDE6D8" />
-              <XAxis dataKey="day" tick={{ fontSize: 11, fill: '#9fb0c7' }} interval={1} />
-              <YAxis tick={{ fontSize: 11, fill: '#9fb0c7' }} tickFormatter={(v) => moneyShort(v as number)} width={70} />
+              <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.08)" />
+              <XAxis dataKey="day" tick={{ fontSize: 11, fill: '#70707d' }} axisLine={{ stroke: 'rgba(255,255,255,0.12)' }} tickLine={{ stroke: 'rgba(255,255,255,0.12)' }} interval={1} />
+              <YAxis tick={{ fontSize: 11, fill: '#70707d' }} axisLine={{ stroke: 'rgba(255,255,255,0.12)' }} tickLine={{ stroke: 'rgba(255,255,255,0.12)' }} tickFormatter={(v) => moneyShort(v as number)} width={70} />
               <Tooltip
                 formatter={(v: number) => `${numVN(v)} đ`}
                 labelFormatter={(l) => `Ngày ${l}`}
-                contentStyle={{ backgroundColor: '#fff', borderColor: '#E7E0D3', borderRadius: 8, fontSize: 12, boxShadow: '0 4px 14px rgba(27,42,65,0.10)' }}
+                contentStyle={{ background: '#1e1e2a', border: '1px solid rgba(255,255,255,0.12)', borderRadius: 8, color: '#ededf3', fontSize: 12 }}
               />
               <Legend wrapperStyle={{ fontSize: 12 }} />
-              <Bar dataKey="Target NMV" fill="#C9D3E1" radius={[2, 2, 0, 0]} />
-              <Bar dataKey="Actual NMV" fill="#1B2A41" radius={[2, 2, 0, 0]} />
-              <Line type="monotone" dataKey="GMV" stroke="#C9A961" strokeWidth={2} dot={false} />
+              <Bar dataKey="Target NMV" fill="#cdddff" radius={[2, 2, 0, 0]} />
+              <Bar dataKey="Actual NMV" fill="#5266eb" radius={[2, 2, 0, 0]} />
+              <Line type="monotone" dataKey="GMV" stroke="#d8b878" strokeWidth={2} dot={false} />
             </ComposedChart>
           </ResponsiveContainer>
         </div>
 
         <div className="glass-panel rounded-md p-4 flex flex-col">
-          <h3 className="text-sm font-bold font-display text-navy-800 mb-1">Target theo nguồn</h3>
+          <h3 className="text-sm font-bold font-display text-[#ededf3] mb-1">Target theo nguồn</h3>
           {pieData.length === 0 ? (
-            <div className="flex-1 flex items-center justify-center text-navy-500 text-sm py-8">Chưa có target T{shown.month}</div>
+            <div className="flex-1 flex items-center justify-center text-[#c3c3cc] text-sm py-8">Chưa có target T{shown.month}</div>
           ) : (
             <>
               <ResponsiveContainer width="100%" height={180}>
@@ -210,7 +210,7 @@ export default function TikTokDashboard({ onViewRaw }: Props) {
                   </Pie>
                   <Tooltip
                     formatter={(v: number) => moneyShort(v)}
-                    contentStyle={{ backgroundColor: '#fff', borderColor: '#E7E0D3', borderRadius: 8, fontSize: 12, boxShadow: '0 4px 14px rgba(27,42,65,0.10)' }}
+                    contentStyle={{ background: '#1e1e2a', border: '1px solid rgba(255,255,255,0.12)', borderRadius: 8, color: '#ededf3', fontSize: 12 }}
                   />
                 </PieChart>
               </ResponsiveContainer>
@@ -219,9 +219,9 @@ export default function TikTokDashboard({ onViewRaw }: Props) {
                   <div key={p.name} className="flex items-center justify-between text-[11px]">
                     <div className="flex items-center gap-1.5">
                       <span className="w-2.5 h-2.5 rounded-sm" style={{ background: p.color }} />
-                      <span className="text-navy-700 font-medium">{p.name}</span>
+                      <span className="text-[#c3c3cc] font-medium">{p.name}</span>
                     </div>
-                    <span className="font-mono tabular-nums text-navy-800 font-semibold">{moneyShort(p.value)}</span>
+                    <span className="font-mono tabular-nums text-[#ededf3] font-semibold">{moneyShort(p.value)}</span>
                   </div>
                 ))}
               </div>
@@ -232,12 +232,12 @@ export default function TikTokDashboard({ onViewRaw }: Props) {
 
       {/* Bảng tháng */}
       <div className="glass-panel rounded-md overflow-hidden">
-        <div className="px-4 py-2.5 border-b border-line bg-cream/40">
-          <h3 className="text-sm font-bold font-display text-navy-800">So sánh các tháng</h3>
+        <div className="px-4 py-2.5 border-b border-white/10 bg-[#272735]">
+          <h3 className="text-sm font-bold font-display text-[#ededf3]">So sánh các tháng</h3>
         </div>
         <div className="overflow-x-auto scrollbar-thin">
           <table className="w-full text-[12px]">
-            <thead className="bg-navy-50/40 text-navy-700">
+            <thead className="bg-[#272735] text-[#c3c3cc]">
               <tr>
                 <th className="text-left px-3 py-2 font-semibold whitespace-nowrap">Tháng</th>
                 <th className="text-right px-3 py-2 font-semibold whitespace-nowrap">Target NMV</th>
@@ -254,20 +254,20 @@ export default function TikTokDashboard({ onViewRaw }: Props) {
                 const sMeta = m.status ? STATUS_META[m.status] : null;
                 return (
                   <tr key={m.month} onClick={() => setActiveMonth(m.month)}
-                      className={cn('border-t border-line cursor-pointer hover:bg-cream/50 transition-colors',
-                                    m.month === shown.month && 'bg-navy-50/60')}>
-                    <td className="px-3 py-1.5 font-semibold text-navy-800 whitespace-nowrap">T{m.month}</td>
+                      className={cn('border-t border-white/10 cursor-pointer hover:bg-[#272735] transition-colors',
+                                    m.month === shown.month && 'bg-[#272735]')}>
+                    <td className="px-3 py-1.5 font-semibold text-[#ededf3] whitespace-nowrap">T{m.month}</td>
                     <td className="px-3 py-1.5 text-right font-mono tabular-nums whitespace-nowrap">{m.targetTotal ? moneyShort(m.targetTotal) : '—'}</td>
                     <td className="px-3 py-1.5 text-right font-mono tabular-nums whitespace-nowrap">{m.actualNMV ? moneyShort(m.actualNMV) : '—'}</td>
                     <td className="px-3 py-1.5 text-right whitespace-nowrap">
                       {m.pctTarget !== undefined ? (
                         <span className={cn('font-bold text-[11px] px-1.5 py-0.5 rounded border', sMeta?.cls)}>{m.pctTarget}%</span>
-                      ) : <span className="text-navy-400">—</span>}
+                      ) : <span className="text-[#70707d]">—</span>}
                     </td>
                     <td className="px-3 py-1.5 text-right font-mono tabular-nums whitespace-nowrap">{m.actualGMV ? moneyShort(m.actualGMV) : '—'}</td>
-                    <td className="px-3 py-1.5 text-right font-mono tabular-nums text-rose-600 whitespace-nowrap">{m.actualRefund ? moneyShort(m.actualRefund) : '—'}</td>
+                    <td className="px-3 py-1.5 text-right font-mono tabular-nums text-rose-400 whitespace-nowrap">{m.actualRefund ? moneyShort(m.actualRefund) : '—'}</td>
                     <td className="px-3 py-1.5 text-right font-mono tabular-nums whitespace-nowrap">{m.actualCOGS ? moneyShort(m.actualCOGS) : '—'}</td>
-                    <td className="px-3 py-1.5 text-right font-mono tabular-nums font-bold text-emerald-700 whitespace-nowrap">{m.profit ? moneyShort(m.profit) : '—'}</td>
+                    <td className="px-3 py-1.5 text-right font-mono tabular-nums font-bold text-emerald-400 whitespace-nowrap">{m.profit ? moneyShort(m.profit) : '—'}</td>
                   </tr>
                 );
               })}
@@ -287,12 +287,12 @@ function KpiCard({ icon, label, value, sub, badge }: {
       <div className="flex items-center justify-between mb-2">
         <div className="flex items-center gap-1.5">
           {icon}
-          <span className="text-[11px] font-semibold text-navy-600 uppercase tracking-wide">{label}</span>
+          <span className="text-[11px] font-semibold text-[#c3c3cc] uppercase tracking-wide">{label}</span>
         </div>
         {badge}
       </div>
-      <p className="text-xl font-bold font-display text-navy-800 leading-tight">{value}</p>
-      {sub && <p className="text-[11px] text-navy-500 mt-1 font-medium">{sub}</p>}
+      <p className="text-xl font-bold font-display text-[#ededf3] leading-tight">{value}</p>
+      {sub && <p className="text-[11px] text-[#c3c3cc] mt-1 font-medium">{sub}</p>}
     </div>
   );
 }

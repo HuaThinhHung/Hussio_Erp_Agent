@@ -98,7 +98,7 @@ export default function HomePage() {
   // Bọc toàn app trong cổng đăng nhập (tài khoản admin/ceo — chỉ hiện khi backend bật AUTH)
   return (
     <AccessGate>
-      <div className="flex h-[100dvh] bg-cream text-charcoal overflow-hidden font-sans">
+      <div className="flex h-[100dvh] bg-[#171721] text-[#ededf3] overflow-hidden font-sans">
         {/* Sidebar navigation */}
         {/* Mobile overlay backdrop */}
         {showSidebar && (
@@ -132,32 +132,32 @@ export default function HomePage() {
           {/* Left Side: Persistent & Collapsible AI Chat Column */}
           <div
             className={cn(
-              'bg-white flex flex-col h-full transition-all duration-300 shrink-0',
+              'bg-[#1e1e2a] flex flex-col h-full transition-all duration-300 shrink-0',
               showChat
-                ? 'fixed inset-0 z-50 w-full md:static md:z-10 md:w-[420px] md:border-r md:border-line'
+                ? 'fixed inset-0 z-50 w-full md:static md:z-10 md:w-[420px] md:border-r md:border-white/10'
                 : 'w-0 overflow-hidden border-r-0'
             )}
           >
             {/* Chat Header */}
-            <div className="flex items-center justify-between px-4 py-3.5 border-b border-line bg-white">
+            <div className="flex items-center justify-between px-4 py-3.5 border-b border-white/10 bg-[#1e1e2a]">
               <div className="flex items-center gap-2.5">
                 <span className="relative flex w-2.5 h-2.5">
                   <span className="absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-60 animate-ping" />
                   <span className="relative inline-flex rounded-full w-2.5 h-2.5 bg-emerald-500" />
                 </span>
                 <div>
-                  <h2 className="text-xs font-bold text-navy-800 font-display">Trợ lý AI HUSSIO</h2>
-                  <p className="text-[12px] text-navy-600 font-medium">Trợ lý vận hành nội bộ HUSSIO</p>
+                  <h2 className="text-xs font-bold text-[#ededf3] font-display">Trợ lý AI HUSSIO</h2>
+                  <p className="text-[12px] text-[#c3c3cc] font-medium">Trợ lý vận hành nội bộ HUSSIO</p>
                 </div>
               </div>
 
               <div className="flex items-center gap-1.5">
                 {isLoading && (
-                  <span className="text-[12px] text-navy-600 animate-pulse font-medium mr-1">Đang xử lý...</span>
+                  <span className="text-[12px] text-[#c3c3cc] animate-pulse font-medium mr-1">Đang xử lý...</span>
                 )}
                 <button
                   onClick={clearChat}
-                  className="text-[12px] text-navy-600 hover:text-navy-800 border border-line hover:border-navy-300 px-2 py-1 rounded-md transition-colors min-h-[34px] inline-flex items-center"
+                  className="text-[12px] text-[#c3c3cc] hover:text-[#ededf3] border border-white/10 hover:border-white/15 px-2 py-1 rounded-md transition-colors min-h-[34px] inline-flex items-center"
                   title="Xóa lịch sử chat"
                 >
                   Xóa chat
@@ -165,7 +165,7 @@ export default function HomePage() {
                 {/* Đóng chat — chỉ trên mobile (chat là overlay toàn màn hình) */}
                 <button
                   onClick={() => setShowChat(false)}
-                  className="md:hidden flex items-center justify-center w-8 h-8 rounded-md text-navy-600 hover:bg-navy-50"
+                  className="md:hidden flex items-center justify-center w-8 h-8 rounded-md text-[#c3c3cc] hover:bg-[#272735]"
                   title="Đóng trợ lý"
                 >
                   <X strokeWidth={1.75} className="w-5 h-5" />
@@ -174,7 +174,7 @@ export default function HomePage() {
             </div>
 
             {/* Chat Messages Log */}
-            <div className="flex-1 overflow-y-auto px-4 py-5 space-y-4 bg-cream/40 scrollbar-thin">
+            <div className="flex-1 overflow-y-auto px-4 py-5 space-y-4 bg-[#171721] scrollbar-thin">
               {messages.map((msg) => (
                 <ChatMessage key={msg.id} message={msg} onLinkClick={handleChatLinkClick} />
               ))}
@@ -188,7 +188,7 @@ export default function HomePage() {
           {/* Toggle Chat (DESKTOP) — trượt theo cột chat 420px */}
           <button
             onClick={() => setShowChat(!showChat)}
-            className="hidden md:flex absolute left-0 top-1/2 -translate-y-1/2 z-30 w-5 h-12 bg-navy-800 hover:bg-navy-700 border border-y-navy-700 border-r-navy-700 rounded-r-lg items-center justify-center text-white transition-all shadow-md group cursor-pointer"
+            className="hidden md:flex absolute left-0 top-1/2 -translate-y-1/2 z-30 w-5 h-12 bg-[#5266eb] hover:brightness-110 border border-y-white/15 border-r-white/15 rounded-r-lg items-center justify-center text-white transition-all shadow-[0_10px_30px_rgba(0,0,0,.35)] group cursor-pointer"
             title={showChat ? 'Ẩn trợ lý AI' : 'Mở trợ lý AI'}
             style={{ transform: showChat ? 'translateX(419px) translateY(-50%)' : 'translateX(0px) translateY(-50%)' }}
           >
@@ -203,7 +203,7 @@ export default function HomePage() {
           {!showChat && (
             <button
               onClick={() => setShowChat(true)}
-              className="md:hidden fixed bottom-5 right-5 z-40 w-14 h-14 rounded-full bg-navy-800 hover:bg-navy-700 text-white shadow-navy flex items-center justify-center"
+              className="md:hidden fixed bottom-5 right-5 z-40 w-14 h-14 rounded-full bg-[#5266eb] hover:brightness-110 text-white shadow-[0_10px_30px_rgba(0,0,0,.35)] flex items-center justify-center"
               title="Mở trợ lý AI"
             >
               <MessageSquare strokeWidth={1.75} className="w-6 h-6" />
@@ -211,19 +211,19 @@ export default function HomePage() {
           )}
 
           {/* Right Side: Main Operational Workspace Container */}
-          <main className="flex-1 flex flex-col h-full bg-cream overflow-hidden relative">
+          <main className="flex-1 flex flex-col h-full bg-[#171721] overflow-hidden relative">
             {/* Tab Content Header Area */}
-            <header className="flex items-center justify-between px-4 md:px-6 py-3.5 md:py-4 border-b border-line bg-white relative z-10 gap-3">
+            <header className="flex items-center justify-between px-4 md:px-6 py-3.5 md:py-4 border-b border-white/10 bg-[#1e1e2a] relative z-10 gap-3">
               {/* Hamburger — chỉ hiện trên mobile */}
               <button
                 onClick={() => setShowSidebar(true)}
-                className="md:hidden flex items-center justify-center w-8 h-8 rounded-md hover:bg-navy-50 text-navy-600 shrink-0"
+                className="md:hidden flex items-center justify-center w-8 h-8 rounded-md hover:bg-[#272735] text-[#c3c3cc] shrink-0"
               >
                 <Menu strokeWidth={1.75} className="w-5 h-5" />
               </button>
 
               <div className="min-w-0 flex-1">
-                <h2 className="text-base md:text-lg font-bold font-display text-navy-800 tracking-tightish truncate">
+                <h2 className="text-base md:text-lg font-bold font-display text-[#ededf3] tracking-tightish truncate">
                   {activeTab === 'dashboard' && 'Bảng điều hành hợp nhất'}
                   {activeTab === 'business'  && 'Tổng quan kinh doanh — realtime Q-ERP'}
                   {activeTab === 'brain'     && 'Bộ não AI — chẩn đoán · bất thường · hành động'}
@@ -233,7 +233,7 @@ export default function HomePage() {
                   {activeTab === 'inventory' && 'Tra cứu tồn kho Q-ERP'}
                   {isChannelTab(activeTab) && `Báo cáo kênh ${CHANNEL_LABELS[activeTab]}`}
                 </h2>
-                <p className="text-[11px] md:text-[12px] text-navy-600 font-medium mt-0.5 truncate hidden sm:block">
+                <p className="text-[11px] md:text-[12px] text-[#c3c3cc] font-medium mt-0.5 truncate hidden sm:block">
                   {activeTab === 'dashboard' && 'Doanh thu đa kênh · tồn kho · phân tích AI'}
                   {activeTab === 'business'  && 'Doanh số hôm nay · lãi gộp · ads/ROAS · xếp hạng shop — quét trực tiếp Q-ERP'}
                   {activeTab === 'brain'     && 'Nối tồn kho × doanh thu × bất thường → chẩn đoán gốc rễ + việc cần làm hôm nay'}
@@ -248,8 +248,8 @@ export default function HomePage() {
               {/* Actions bên phải */}
               <div className="flex items-center gap-2 shrink-0">
                 <div className="text-right hidden sm:block">
-                  <span className="text-[12px] text-navy-600 block font-semibold">SKU sắp hết</span>
-                  <span className={cn('text-xs font-bold', lowStockCount > 0 ? 'text-amber-600' : 'text-emerald-600')}>
+                  <span className="text-[12px] text-[#c3c3cc] block font-semibold">SKU sắp hết</span>
+                  <span className={cn('text-xs font-bold', lowStockCount > 0 ? 'text-amber-400' : 'text-emerald-400')}>
                     {lowStockCount} mã
                   </span>
                 </div>

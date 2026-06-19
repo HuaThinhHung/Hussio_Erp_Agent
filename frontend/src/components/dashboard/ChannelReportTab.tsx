@@ -123,17 +123,17 @@ function RawSheetView({ channel, channelLabel, onBackToDashboard }: RawProps) {
 
   return (
     <div className="flex flex-col md:flex-row gap-3 md:gap-4 h-auto md:h-[calc(100dvh-180px)]">
-      <aside className="w-full md:w-60 shrink-0 max-h-44 md:max-h-none bg-white border border-line rounded-md overflow-hidden flex flex-col">
-        <div className="px-3 py-2.5 border-b border-line bg-navy-800 text-white flex items-center gap-2">
+      <aside className="w-full md:w-60 shrink-0 max-h-44 md:max-h-none bg-[#1e1e2a] border border-white/10 rounded-md overflow-hidden flex flex-col">
+        <div className="px-3 py-2.5 border-b border-white/10 bg-[#5266eb] text-white flex items-center gap-2">
           <FileSpreadsheet strokeWidth={1.75} className="w-3.5 h-3.5" />
           <span className="text-[11px] font-bold uppercase tracking-wide">{channelLabel}</span>
-          <span className="ml-auto text-[10px] text-navy-200">{tabs.length} sheet</span>
+          <span className="ml-auto text-[10px] text-[#cdddff]">{tabs.length} sheet</span>
         </div>
         <div className="flex-1 overflow-y-auto scrollbar-thin py-1">
           {loadingTabs ? (
-            <div className="px-3 py-4 text-[12px] text-navy-500">Đang tải danh sách...</div>
+            <div className="px-3 py-4 text-[12px] text-[#c3c3cc]">Đang tải danh sách...</div>
           ) : tabs.length === 0 ? (
-            <div className="px-3 py-4 text-[12px] text-rose-600">Không có sheet nào.</div>
+            <div className="px-3 py-4 text-[12px] text-rose-400">Không có sheet nào.</div>
           ) : (
             tabs.map((t) => (
               <button
@@ -142,8 +142,8 @@ function RawSheetView({ channel, channelLabel, onBackToDashboard }: RawProps) {
                 className={cn(
                   'w-full text-left px-3 py-2 text-[12px] leading-tight transition-colors border-l-2',
                   activeGid === t.gid
-                    ? 'bg-cream border-navy-800 text-navy-800 font-semibold'
-                    : 'border-transparent text-charcoal hover:bg-cream/60',
+                    ? 'bg-[#272735] border-[#5266eb] text-[#ededf3] font-semibold'
+                    : 'border-transparent text-[#ededf3] hover:bg-[#272735]',
                 )}
               >
                 {t.name}
@@ -153,26 +153,26 @@ function RawSheetView({ channel, channelLabel, onBackToDashboard }: RawProps) {
         </div>
       </aside>
 
-      <div className="flex-1 bg-white border border-line rounded-md flex flex-col overflow-hidden">
-        <div className="flex items-center justify-between px-4 py-2.5 border-b border-line bg-cream/40">
+      <div className="flex-1 bg-[#1e1e2a] border border-white/10 rounded-md flex flex-col overflow-hidden">
+        <div className="flex items-center justify-between px-4 py-2.5 border-b border-white/10 bg-[#272735]">
           <div className="min-w-0">
-            <p className="text-[11px] text-navy-500 font-medium uppercase tracking-wide">Sheet đang xem</p>
-            <p className="text-sm font-bold text-navy-800 truncate">{activeTabName || '—'}</p>
+            <p className="text-[11px] text-[#c3c3cc] font-medium uppercase tracking-wide">Sheet đang xem</p>
+            <p className="text-sm font-bold text-[#ededf3] truncate">{activeTabName || '—'}</p>
           </div>
           <div className="flex items-center gap-3 shrink-0">
             {lastFetch && (
-              <span className="text-[11px] text-navy-500 hidden sm:inline">
+              <span className="text-[11px] text-[#c3c3cc] hidden sm:inline">
                 Cập nhật: {lastFetch.toLocaleTimeString('vi-VN')}
               </span>
             )}
             <button onClick={refresh} disabled={loadingRows || !activeGid}
-              className="flex items-center gap-1.5 text-[12px] font-medium text-navy-700 hover:text-navy-800 border border-line hover:border-navy-300 px-2.5 py-1.5 rounded-md transition-colors disabled:opacity-50">
+              className="flex items-center gap-1.5 text-[12px] font-medium text-[#ededf3] border border-white/15 hover:bg-[#272735] px-2.5 py-1.5 rounded-md transition-colors disabled:opacity-50">
               <RefreshCw strokeWidth={1.75} className={cn('w-3.5 h-3.5', loadingRows && 'animate-spin')} />
               Tải lại
             </button>
             {onBackToDashboard && (
               <button onClick={onBackToDashboard}
-                className="flex items-center gap-1.5 text-[12px] font-semibold text-white bg-navy-800 hover:bg-navy-700 px-2.5 py-1.5 rounded-md transition-colors">
+                className="flex items-center gap-1.5 text-[12px] font-semibold text-white bg-[#5266eb] hover:brightness-110 px-2.5 py-1.5 rounded-md transition-colors">
                 <LayoutDashboard strokeWidth={1.75} className="w-3.5 h-3.5" />
                 Quay về Dashboard
               </button>
@@ -187,19 +187,19 @@ function RawSheetView({ channel, channelLabel, onBackToDashboard }: RawProps) {
             </div>
           ) : error ? (
             <div className="p-8 text-center">
-              <AlertTriangle strokeWidth={1.5} className="w-10 h-10 text-navy-300 mx-auto mb-3" />
-              <p className="text-sm text-rose-600 font-display font-bold">Không tải được dữ liệu</p>
-              <p className="text-[13px] text-navy-600 mt-1.5 leading-relaxed">{error}</p>
+              <AlertTriangle strokeWidth={1.5} className="w-10 h-10 text-[#70707d] mx-auto mb-3" />
+              <p className="text-sm text-rose-400 font-display font-bold">Không tải được dữ liệu</p>
+              <p className="text-[13px] text-[#c3c3cc] mt-1.5 leading-relaxed">{error}</p>
               <button onClick={refresh} disabled={loadingRows || !activeGid}
-                className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-navy-700 border border-line hover:border-navy-300 px-3 py-1.5 rounded-md transition-colors disabled:opacity-50">
+                className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-[#ededf3] border border-white/15 hover:bg-[#272735] px-3 py-1.5 rounded-md transition-colors disabled:opacity-50">
                 <RefreshCw strokeWidth={1.75} className="w-3.5 h-3.5" /> Tải lại
               </button>
             </div>
           ) : cleanRows.length === 0 ? (
             <div className="p-8 text-center">
-              <FileSpreadsheet strokeWidth={1.5} className="w-10 h-10 text-navy-300 mx-auto mb-3" />
-              <p className="text-sm text-navy-700 font-display font-bold">Sheet rỗng</p>
-              <p className="text-[13px] text-navy-600 mt-1.5">Sheet này chưa có dữ liệu để hiển thị.</p>
+              <FileSpreadsheet strokeWidth={1.5} className="w-10 h-10 text-[#70707d] mx-auto mb-3" />
+              <p className="text-sm text-[#ededf3] font-display font-bold">Sheet rỗng</p>
+              <p className="text-[13px] text-[#c3c3cc] mt-1.5">Sheet này chưa có dữ liệu để hiển thị.</p>
             </div>
           ) : (
             <CsvGridTable rows={cleanRows} />
@@ -214,10 +214,10 @@ function CsvGridTable({ rows }: { rows: string[][] }) {
   const [header, ...body] = rows;
   return (
     <table className="text-[12px] border-collapse w-full">
-      <thead className="sticky top-0 bg-navy-800 text-white z-10">
+      <thead className="sticky top-0 bg-[#5266eb] text-white z-10">
         <tr>
           {header.map((h, i) => (
-            <th key={i} className="px-2 py-1.5 text-left font-semibold border-r border-navy-700 whitespace-nowrap" title={h}>
+            <th key={i} className="px-2 py-1.5 text-left font-semibold border-r border-white/15 whitespace-nowrap" title={h}>
               <div className="max-w-[180px] truncate">{h || ' '}</div>
             </th>
           ))}
@@ -225,12 +225,12 @@ function CsvGridTable({ rows }: { rows: string[][] }) {
       </thead>
       <tbody>
         {body.map((row, ri) => (
-          <tr key={ri} className={ri % 2 === 0 ? 'bg-white' : 'bg-cream/30'}>
+          <tr key={ri} className={ri % 2 === 0 ? 'bg-[#1e1e2a]' : 'bg-[#272735]'}>
             {row.map((cell, ci) => {
               const isNum = isNumberCell(cell);
               return (
                 <td key={ci}
-                    className={cn('px-2 py-1 border-r border-b border-line whitespace-nowrap', isNum && 'text-right font-mono tabular-nums')}
+                    className={cn('px-2 py-1 border-r border-b border-white/10 whitespace-nowrap text-[#c3c3cc]', isNum && 'text-right font-mono tabular-nums')}
                     title={cell}>
                   <div className="max-w-[200px] truncate">{cell || ' '}</div>
                 </td>

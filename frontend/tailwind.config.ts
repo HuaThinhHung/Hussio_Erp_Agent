@@ -28,6 +28,17 @@ const config: Config = {
           900: '#141f30',
           950: '#0b1320',
         },
+        // ── Mercury — "Mountain Top Command Center" (dark theme) ──
+        mercury: {
+          space:     '#171721', // deep-space (nền ngoài cùng)
+          slate:     '#1e1e2a', // midnight-slate (nền chính)
+          graphite:  '#272735', // surface tương tác
+          lead:      '#70707d', // viền / phụ
+          starlight: '#ededf3', // chữ chính
+          silver:    '#c3c3cc', // chữ phụ
+          blue:      '#5266eb', // accent — CHỈ dùng cho CTA chính
+          ghost:     '#cdddff',
+        },
         // ── Neutral ấm (British) ──
         cream:    '#F4EFE6',
         'cream-deep': '#ECE3D2',

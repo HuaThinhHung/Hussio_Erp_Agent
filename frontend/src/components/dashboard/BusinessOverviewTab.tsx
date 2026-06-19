@@ -99,10 +99,10 @@ export default function BusinessOverviewTab({ onAskAI }: BusinessOverviewTabProp
       {/* Thanh quét tổng quan riêng (console/*) */}
       <div className="glass-panel px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
-          <Activity strokeWidth={2} className="w-4 h-4 text-navy-600 shrink-0" />
+          <Activity strokeWidth={2} className="w-4 h-4 text-[#c3c3cc] shrink-0" />
           <div className="min-w-0">
-            <div className="text-[13px] font-semibold text-navy-800 leading-tight">Tổng quan kinh doanh (Q-ERP console)</div>
-            <div role="status" aria-live="polite" className="text-[12px] text-navy-600 leading-tight mt-0.5 truncate">
+            <div className="text-[13px] font-semibold text-[#ededf3] leading-tight">Tổng quan kinh doanh (Q-ERP console)</div>
+            <div role="status" aria-live="polite" className="text-[12px] text-[#c3c3cc] leading-tight mt-0.5 truncate">
               {msg || (data
                 ? `Cập nhật lúc ${new Date(data.scrapedAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · ${data.capturedEndpoints.length} nguồn`
                 : 'Chưa có dữ liệu — bấm "Quét tổng quan".')}
@@ -110,7 +110,7 @@ export default function BusinessOverviewTab({ onAskAI }: BusinessOverviewTabProp
           </div>
         </div>
         <button onClick={handleScrape} disabled={scraping}
-          className={cn('inline-flex items-center gap-1.5 px-3 py-2 rounded-md text-xs font-semibold transition-all bg-navy-800 text-white hover:bg-navy-700', scraping && 'opacity-60 cursor-not-allowed')}>
+          className={cn('inline-flex items-center gap-1.5 px-3 py-2 rounded-md text-xs font-semibold transition-all bg-[#5266eb] text-white hover:brightness-110', scraping && 'opacity-60 cursor-not-allowed')}>
           <RotateCw strokeWidth={1.75} className={cn('w-3.5 h-3.5', scraping && 'animate-spin')} /> {scraping ? 'Đang quét…' : 'Quét tổng quan'}
         </button>
       </div>
@@ -123,14 +123,14 @@ export default function BusinessOverviewTab({ onAskAI }: BusinessOverviewTabProp
         </>
       ) : !data ? (
         <div className="glass-panel p-10 text-center max-w-xl mx-auto">
-          <TrendingUp strokeWidth={1.5} className="w-10 h-10 text-navy-300 mx-auto mb-3" />
-          <h3 className="text-base font-bold text-navy-800 font-display">Chưa có tổng quan kinh doanh</h3>
-          <p className="text-sm text-navy-600 mt-1.5 leading-relaxed">
+          <TrendingUp strokeWidth={1.5} className="w-10 h-10 text-[#70707d] mx-auto mb-3" />
+          <h3 className="text-base font-bold text-[#ededf3] font-display">Chưa có tổng quan kinh doanh</h3>
+          <p className="text-sm text-[#c3c3cc] mt-1.5 leading-relaxed">
             Cần phiên Q-ERP. Dùng thanh phía trên: bấm <strong>“Đăng nhập Q-ERP”</strong> rồi <strong>“Quét tổng quan”</strong>.
           </p>
           {fetchError && (
             <button onClick={() => fetchData()}
-              className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-navy-700 border border-line hover:border-navy-300 px-3 py-1.5 rounded-md transition-colors">
+              className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-[#ededf3] bg-transparent border border-white/15 hover:bg-[#272735] px-3 py-1.5 rounded-md transition-colors">
               Không kết nối được máy chủ — thử Tải lại
             </button>
           )}
@@ -138,17 +138,17 @@ export default function BusinessOverviewTab({ onAskAI }: BusinessOverviewTabProp
       ) : (
         <>
           {/* Hero — doanh số hôm nay */}
-          <div className="relative overflow-hidden rounded-xl bg-navy-800 p-6 shadow-navy">
+          <div className="relative overflow-hidden rounded-xl bg-[#1e1e2a] p-6 shadow-[0_10px_30px_rgba(0,0,0,.35)]">
             <div className="relative z-10 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
               <div>
-                <span className="text-[12px] text-powder font-semibold">Doanh số hôm nay · realtime Q-ERP</span>
+                <span className="text-[12px] text-[#cdddff] font-semibold">Doanh số hôm nay · realtime Q-ERP</span>
                 <h1 className="text-2xl font-bold font-display text-white mt-1 tracking-tightish">
                   {data.revenueToday != null ? vndShort(data.revenueToday) + ' đ' : 'Chưa có số liệu hôm nay'}
                 </h1>
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-2 text-[12px] text-navy-200 font-medium">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-2 text-[12px] text-[#c3c3cc] font-medium">
                   {data.revenueYesterday != null && <span>Hôm qua: {vndShort(data.revenueYesterday)}đ</span>}
                   {data.revenueChainPct != null && (
-                    <span className={cn('inline-flex items-center gap-1', data.revenueChainPct >= 0 ? 'text-emerald-300' : 'text-rose-300')}>
+                    <span className={cn('inline-flex items-center gap-1', data.revenueChainPct >= 0 ? 'text-emerald-400' : 'text-rose-400')}>
                       <TrendingUp strokeWidth={2} className="w-3.5 h-3.5" /> {pct(data.revenueChainPct)} so cùng kỳ
                     </span>
                   )}
@@ -156,7 +156,7 @@ export default function BusinessOverviewTab({ onAskAI }: BusinessOverviewTabProp
                 </div>
               </div>
               <button onClick={askAI}
-                className="flex items-center gap-2 bg-white hover:bg-cream text-navy-800 px-4 py-2.5 rounded-md text-xs font-semibold transition-all shrink-0">
+                className="flex items-center gap-2 bg-[#5266eb] hover:brightness-110 text-white px-4 py-2.5 rounded-md text-xs font-semibold transition-all shrink-0">
                 <Sparkles strokeWidth={1.75} className="w-3.5 h-3.5" /> AI chẩn đoán hôm nay
               </button>
             </div>
@@ -166,16 +166,16 @@ export default function BusinessOverviewTab({ onAskAI }: BusinessOverviewTabProp
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4 stagger-in">
             <Kpi icon={<TrendingUp strokeWidth={1.75} className="w-4 h-4" />} label="Lãi gộp"
               value={data.grossProfit != null ? vndShort(data.grossProfit) + ' đ' : '—'}
-              sub={data.grossMarginPct != null ? `tỷ suất ${data.grossMarginPct}%` : 'chưa có'} valueClass="text-emerald-600" />
+              sub={data.grossMarginPct != null ? `tỷ suất ${data.grossMarginPct}%` : 'chưa có'} valueClass="text-emerald-400" />
             <Kpi icon={<Megaphone strokeWidth={1.75} className="w-4 h-4" />} label="Chi phí quảng cáo"
               value={data.adsCost != null ? vndShort(data.adsCost) + ' đ' : '—'}
-              sub={data.acosPct != null ? `ACOS ${data.acosPct}%` : 'chưa có'} valueClass="text-rose-600" />
+              sub={data.acosPct != null ? `ACOS ${data.acosPct}%` : 'chưa có'} valueClass="text-rose-400" />
             <Kpi icon={<Wallet strokeWidth={1.75} className="w-4 h-4" />} label="ROAS"
               value={data.roas != null ? `${data.roas}x` : '—'}
-              sub="doanh thu / chi phí ads" valueClass="text-navy-800" />
+              sub="doanh thu / chi phí ads" valueClass="text-[#ededf3]" />
             <Kpi icon={<Boxes strokeWidth={1.75} className="w-4 h-4" />} label="Tổng giá trị tồn"
               value={data.inventoryValue != null ? vndShort(data.inventoryValue) + ' đ' : '—'}
-              sub="theo console Q-ERP" valueClass="text-navy-800" />
+              sub="theo console Q-ERP" valueClass="text-[#ededf3]" />
           </div>
 
           {/* Tồn đọng */}
@@ -194,8 +194,8 @@ export default function BusinessOverviewTab({ onAskAI }: BusinessOverviewTabProp
           ) && (
             <div className="glass-panel p-5 border-t-2 border-t-rose-400">
               <div className="flex items-center gap-2 mb-3">
-                <AlertTriangle strokeWidth={1.75} className="w-4 h-4 text-rose-600" />
-                <h3 className="text-sm font-bold font-display text-navy-800">Đơn lỗi cần xử lý</h3>
+                <AlertTriangle strokeWidth={1.75} className="w-4 h-4 text-rose-400" />
+                <h3 className="text-sm font-bold font-display text-[#ededf3]">Đơn lỗi cần xử lý</h3>
               </div>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                 <MiniStat label="Hoàn tiền / Trace lỗi" value={numVN(data.orderExceptions.refund)} />
@@ -215,8 +215,8 @@ export default function BusinessOverviewTab({ onAskAI }: BusinessOverviewTabProp
           {(normalizedCount === 0 || data.note) && (
             <div className="glass-panel p-4 border-l-2 border-l-amber-400">
               <div className="flex items-start gap-2">
-                <AlertTriangle strokeWidth={1.75} className="w-4 h-4 text-amber-600 mt-0.5 shrink-0" />
-                <div className="text-[12px] text-navy-700 leading-relaxed">
+                <AlertTriangle strokeWidth={1.75} className="w-4 h-4 text-amber-400 mt-0.5 shrink-0" />
+                <div className="text-[12px] text-[#c3c3cc] leading-relaxed">
                   <strong>Đang tinh chỉnh ánh xạ trường.</strong> Đã bắt được {data.capturedEndpoints.length} endpoint từ Q-ERP console,
                   nhưng một số số chưa khớp tên trường. {data.note || ''} Xem dữ liệu thô bên dưới để chốt ánh xạ (file <code>data/qerp-console-raw.json</code>).
                 </div>
@@ -227,19 +227,19 @@ export default function BusinessOverviewTab({ onAskAI }: BusinessOverviewTabProp
           {/* Nguồn đã bắt + raw (tải theo yêu cầu) */}
           <div className="glass-panel p-4">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-[13px] font-semibold font-display text-navy-700">Nguồn dữ liệu đã bắt ({data.capturedEndpoints.length})</h3>
+              <h3 className="text-[13px] font-semibold font-display text-[#ededf3]">Nguồn dữ liệu đã bắt ({data.capturedEndpoints.length})</h3>
               <button onClick={loadRaw} disabled={rawLoading}
-                className="text-[12px] font-semibold text-navy-600 border border-line hover:border-navy-300 px-2.5 py-1 rounded-md transition-colors disabled:opacity-60">
+                className="text-[12px] font-semibold text-[#c3c3cc] bg-transparent border border-white/15 hover:bg-[#272735] px-2.5 py-1 rounded-md transition-colors disabled:opacity-60">
                 {rawLoading ? 'Đang tải…' : rawText ? 'Ẩn dữ liệu thô' : 'Xem dữ liệu thô'}
               </button>
             </div>
             <div className="mt-3 flex flex-wrap gap-1.5">
               {data.capturedEndpoints.map((e) => (
-                <span key={e} className="text-[11px] font-mono bg-cream border border-line px-2 py-0.5 rounded text-navy-600">{e}</span>
+                <span key={e} className="text-[11px] font-mono bg-[#272735] border border-white/10 px-2 py-0.5 rounded text-[#c3c3cc]">{e}</span>
               ))}
             </div>
             {rawText && (
-              <pre className="mt-3 max-h-80 overflow-auto scrollbar-thin text-[11px] bg-navy-800 text-navy-100 rounded-md p-3 leading-relaxed">
+              <pre className="mt-3 max-h-80 overflow-auto scrollbar-thin text-[11px] bg-[#171721] text-[#ededf3] rounded-md p-3 leading-relaxed">
                 {rawText}
               </pre>
             )}
@@ -252,19 +252,19 @@ export default function BusinessOverviewTab({ onAskAI }: BusinessOverviewTabProp
 
 function ShopRankingTable({ rows }: { rows: ShopRankRow[] }) {
   return (
-    <div className="glass-panel p-5 border-t-2 border-t-navy-400">
+    <div className="glass-panel p-5 border-t-2 border-t-[#5266eb]">
       <div className="flex items-center gap-2 mb-3">
-        <Store strokeWidth={1.75} className="w-4 h-4 text-navy-700" />
+        <Store strokeWidth={1.75} className="w-4 h-4 text-[#ededf3]" />
         <div>
-          <h3 className="text-sm font-bold font-display text-navy-800 leading-tight">Xếp hạng shop</h3>
-          <p className="text-[12px] text-navy-600 leading-tight mt-0.5">Doanh số · chi phí ads · lãi gộp theo từng shop</p>
+          <h3 className="text-sm font-bold font-display text-[#ededf3] leading-tight">Xếp hạng shop</h3>
+          <p className="text-[12px] text-[#c3c3cc] leading-tight mt-0.5">Doanh số · chi phí ads · lãi gộp theo từng shop</p>
         </div>
-        <span className="ml-auto text-[12px] font-semibold text-navy-500 bg-cream border border-line px-2 py-0.5 rounded-full">{rows.length}</span>
+        <span className="ml-auto text-[12px] font-semibold text-[#c3c3cc] bg-[#272735] border border-white/10 px-2 py-0.5 rounded-full">{rows.length}</span>
       </div>
       <div className="hidden md:block overflow-x-auto max-h-[440px] overflow-y-auto scrollbar-thin -mx-1 px-1">
         <table className="w-full text-left border-collapse">
-          <thead className="sticky top-0 bg-white z-10">
-            <tr className="border-b border-line text-[11px] text-navy-500">
+          <thead className="sticky top-0 bg-[#1e1e2a] z-10">
+            <tr className="border-b border-white/10 text-[11px] text-[#70707d]">
               <th className="py-2 pr-2 font-semibold">#</th>
               <th className="py-2 pr-2 font-semibold">Shop</th>
               <th className="py-2 px-2 font-semibold text-right whitespace-nowrap">Doanh số</th>
@@ -275,13 +275,13 @@ function ShopRankingTable({ rows }: { rows: ShopRankRow[] }) {
           </thead>
           <tbody className="text-sm">
             {rows.map((s, idx) => (
-              <tr key={s.shopName + idx} className="border-b border-line/60 hover:bg-cream/50">
-                <td className="py-2 pr-2 text-navy-400 font-semibold">{idx + 1}</td>
-                <td className="py-2 pr-2 font-semibold text-navy-800 text-[13px]">{s.shopName || '—'}</td>
-                <td className="py-2 px-2 text-right font-semibold text-navy-800 whitespace-nowrap">{vndShort(s.sales)}</td>
-                <td className="py-2 px-2 text-right text-rose-600 whitespace-nowrap">{vndShort(s.adsCost)}</td>
-                <td className="py-2 px-2 text-right text-emerald-700 whitespace-nowrap">{vndShort(s.grossProfit)}</td>
-                <td className="py-2 pl-2 text-[12px] text-navy-500">{[s.platform, s.manager].filter(Boolean).join(' · ') || '—'}</td>
+              <tr key={s.shopName + idx} className="border-b border-white/10 hover:bg-[#272735]">
+                <td className="py-2 pr-2 text-[#70707d] font-semibold">{idx + 1}</td>
+                <td className="py-2 pr-2 font-semibold text-[#ededf3] text-[13px]">{s.shopName || '—'}</td>
+                <td className="py-2 px-2 text-right font-semibold text-[#ededf3] whitespace-nowrap">{vndShort(s.sales)}</td>
+                <td className="py-2 px-2 text-right text-rose-400 whitespace-nowrap">{vndShort(s.adsCost)}</td>
+                <td className="py-2 px-2 text-right text-emerald-400 whitespace-nowrap">{vndShort(s.grossProfit)}</td>
+                <td className="py-2 pl-2 text-[12px] text-[#70707d]">{[s.platform, s.manager].filter(Boolean).join(' · ') || '—'}</td>
               </tr>
             ))}
           </tbody>
@@ -291,28 +291,28 @@ function ShopRankingTable({ rows }: { rows: ShopRankRow[] }) {
       {/* ── Mobile: thẻ xếp dọc ────────────────────────── */}
       <div className="md:hidden space-y-2.5 max-h-[460px] overflow-y-auto scrollbar-thin -mx-1 px-1">
         {rows.length === 0 ? (
-          <div className="py-8 text-center text-sm text-navy-500">Chưa có dữ liệu xếp hạng shop.</div>
+          <div className="py-8 text-center text-sm text-[#70707d]">Chưa có dữ liệu xếp hạng shop.</div>
         ) : rows.map((s, idx) => (
-          <div key={s.shopName + idx} className="border border-line rounded-lg p-3 bg-white active:bg-cream/50">
+          <div key={s.shopName + idx} className="border border-white/10 rounded-lg p-3 bg-[#1e1e2a] active:bg-[#272735]">
             <div className="flex items-center gap-2 mb-2">
-              <span className="shrink-0 w-6 h-6 rounded-full bg-navy-50 border border-line text-navy-500 text-[12px] font-bold flex items-center justify-center">{idx + 1}</span>
+              <span className="shrink-0 w-6 h-6 rounded-full bg-[#272735] border border-white/10 text-[#70707d] text-[12px] font-bold flex items-center justify-center">{idx + 1}</span>
               <div className="min-w-0 flex-1">
-                <div className="font-semibold text-navy-800 text-[13px] truncate">{s.shopName || '—'}</div>
-                <div className="text-[11px] text-navy-500 truncate">{[s.platform, s.manager].filter(Boolean).join(' · ') || '—'}</div>
+                <div className="font-semibold text-[#ededf3] text-[13px] truncate">{s.shopName || '—'}</div>
+                <div className="text-[11px] text-[#70707d] truncate">{[s.platform, s.manager].filter(Boolean).join(' · ') || '—'}</div>
               </div>
             </div>
             <div className="grid grid-cols-3 gap-1.5 text-center">
-              <div className="bg-cream/60 rounded-md py-1.5 px-1">
-                <div className="text-[9px] text-navy-500 leading-tight">Doanh số</div>
-                <div className="text-[13px] font-bold text-navy-800 leading-tight mt-0.5">{vndShort(s.sales)}</div>
+              <div className="bg-[#272735] rounded-md py-1.5 px-1">
+                <div className="text-[9px] text-[#70707d] leading-tight">Doanh số</div>
+                <div className="text-[13px] font-bold text-[#ededf3] leading-tight mt-0.5">{vndShort(s.sales)}</div>
               </div>
-              <div className="bg-cream/60 rounded-md py-1.5 px-1">
-                <div className="text-[9px] text-navy-500 leading-tight">Ads</div>
-                <div className="text-[13px] font-bold text-rose-600 leading-tight mt-0.5">{vndShort(s.adsCost)}</div>
+              <div className="bg-[#272735] rounded-md py-1.5 px-1">
+                <div className="text-[9px] text-[#70707d] leading-tight">Ads</div>
+                <div className="text-[13px] font-bold text-rose-400 leading-tight mt-0.5">{vndShort(s.adsCost)}</div>
               </div>
-              <div className="bg-cream/60 rounded-md py-1.5 px-1">
-                <div className="text-[9px] text-navy-500 leading-tight">Lãi gộp</div>
-                <div className="text-[13px] font-bold text-emerald-700 leading-tight mt-0.5">{vndShort(s.grossProfit)}</div>
+              <div className="bg-[#272735] rounded-md py-1.5 px-1">
+                <div className="text-[9px] text-[#70707d] leading-tight">Lãi gộp</div>
+                <div className="text-[13px] font-bold text-emerald-400 leading-tight mt-0.5">{vndShort(s.grossProfit)}</div>
               </div>
             </div>
           </div>
@@ -325,8 +325,8 @@ function ShopRankingTable({ rows }: { rows: ShopRankRow[] }) {
 function MiniStat({ label, value }: { label: string; value: string }) {
   return (
     <div className="glass-panel p-4">
-      <div className="text-[12px] font-semibold text-navy-600 leading-tight">{label}</div>
-      <div className="text-xl font-bold font-display text-navy-800 mt-2 tracking-tightish">{value}</div>
+      <div className="text-[12px] font-semibold text-[#c3c3cc] leading-tight">{label}</div>
+      <div className="text-xl font-bold font-display text-[#ededf3] mt-2 tracking-tightish">{value}</div>
     </div>
   );
 }
@@ -337,12 +337,12 @@ function Kpi({ icon, label, value, sub, valueClass }: {
   return (
     <div className="glass-panel p-5">
       <div className="flex justify-between items-start">
-        <span className="text-[12px] font-semibold text-navy-600 leading-tight">{label}</span>
-        <span className="bg-navy-50 w-8 h-8 rounded-md flex items-center justify-center border border-line text-navy-600 shrink-0">{icon}</span>
+        <span className="text-[12px] font-semibold text-[#c3c3cc] leading-tight">{label}</span>
+        <span className="bg-[#272735] w-8 h-8 rounded-md flex items-center justify-center border border-white/10 text-[#c3c3cc] shrink-0">{icon}</span>
       </div>
       <div className={cn('text-xl font-bold font-display mt-3 tracking-tightish', valueClass)}>{value}</div>
-      <div className="text-[12px] text-navy-600 mt-1.5 flex items-center gap-1.5">
-        <span className="w-1.5 h-1.5 rounded-full bg-navy-300" />{sub}
+      <div className="text-[12px] text-[#c3c3cc] mt-1.5 flex items-center gap-1.5">
+        <span className="w-1.5 h-1.5 rounded-full bg-[#70707d]" />{sub}
       </div>
     </div>
   );

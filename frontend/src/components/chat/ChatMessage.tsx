@@ -15,7 +15,7 @@ function parseMessageContent(text: string): string {
   // Product SKU links: SP-001, HUSSIO-SHIRT, 449-1...
   html = html.replace(
     /\b(SP-\d+|HUSSIO-[A-Z0-9_-]+|SP\d{2,}|\d{3}-\d{1,2})\b/g,
-    `<button class="chat-product-link inline-flex items-center text-navy-800 font-semibold hover:bg-navy-100 transition-colors bg-navy-50 border border-navy-200 px-1.5 py-0.5 rounded text-xs" data-sku="$1">$1</button>`
+    `<button class="chat-product-link inline-flex items-center text-[#ededf3] font-semibold hover:bg-[#272735] transition-colors bg-[#272735] border border-white/10 px-1.5 py-0.5 rounded text-xs" data-sku="$1">$1</button>`
   );
 
   return html;
@@ -45,7 +45,7 @@ export default function ChatMessage({ message, onLinkClick }: ChatMessageProps) 
     <div className={cn('flex gap-3 message-enter', isUser ? 'justify-end' : 'justify-start')}>
       {/* AI Avatar */}
       {!isUser && (
-        <div className="w-8 h-8 bg-navy-800 text-white rounded-md flex items-center justify-center flex-shrink-0 mt-1">
+        <div className="w-8 h-8 bg-[#5266eb] text-white rounded-md flex items-center justify-center flex-shrink-0 mt-1">
           <span className="text-[13px] font-bold font-display">H</span>
         </div>
       )}
@@ -57,9 +57,9 @@ export default function ChatMessage({ message, onLinkClick }: ChatMessageProps) 
             {message.toolsUsed.map((tool) => (
               <span
                 key={tool}
-                className="text-[12px] bg-cream border border-line text-navy-600 px-2 py-0.5 rounded-full flex items-center gap-1 font-medium"
+                className="text-[12px] bg-[#272735] border border-white/10 text-[#c3c3cc] px-2 py-0.5 rounded-full flex items-center gap-1 font-medium"
               >
-                <span className="inline-block w-1.5 h-1.5 bg-emerald-500 rounded-full" />
+                <span className="inline-block w-1.5 h-1.5 bg-emerald-400 rounded-full" />
                 {getToolLabel(tool)}
               </span>
             ))}
@@ -72,8 +72,8 @@ export default function ChatMessage({ message, onLinkClick }: ChatMessageProps) 
           className={cn(
             'px-4 py-3 rounded-lg text-sm leading-relaxed transition-all',
             isUser
-              ? 'bg-navy-800 text-white font-medium rounded-tr-sm'
-              : 'bg-white border border-line text-charcoal rounded-tl-sm prose-hussio shadow-card'
+              ? 'bg-[#5266eb] text-white font-medium rounded-tr-sm'
+              : 'bg-[#1e1e2a] border border-white/10 text-[#ededf3] rounded-tl-sm prose-hussio shadow-[0_10px_30px_rgba(0,0,0,.35)]'
           )}
         >
           {isUser ? (
@@ -83,19 +83,19 @@ export default function ChatMessage({ message, onLinkClick }: ChatMessageProps) 
           )}
 
           {message.isStreaming && (
-            <span className="inline-block w-1.5 h-4 bg-navy-800 ml-1 cursor-blink align-middle" />
+            <span className="inline-block w-1.5 h-4 bg-[#5266eb] ml-1 cursor-blink align-middle" />
           )}
         </div>
 
         {/* Timestamp */}
-        <span className="text-[11px] text-navy-600 px-1 font-medium mt-0.5">
+        <span className="text-[11px] text-[#c3c3cc] px-1 font-medium mt-0.5">
           {formatDate(message.timestamp)}
         </span>
       </div>
 
       {/* User avatar */}
       {isUser && (
-        <div className="w-8 h-8 bg-navy-50 border border-line text-navy-700 rounded-md flex items-center justify-center flex-shrink-0 mt-1">
+        <div className="w-8 h-8 bg-[#272735] border border-white/10 text-[#ededf3] rounded-md flex items-center justify-center flex-shrink-0 mt-1">
           <span className="text-[12px] font-bold">U</span>
         </div>
       )}

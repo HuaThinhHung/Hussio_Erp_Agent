@@ -9,16 +9,16 @@ import { getInventoryTrend, InventoryTrendPoint } from '@/lib/api';
 
 /** Xu hướng KHO theo ngày (bổ sung cho "Doanh thu theo ngày") — dùng chung style recharts với dashboard. */
 
-const NAVY = '#1B2A41';
-const AMBER = '#C9A961';   // brand gold — vốn đọng
-const ROSE = '#9B4434';    // burgundy — SKU sắp hết
-const STEEL = '#6b829f';   // navy nhạt — bán chậm
-const GRID = '#EDE6D8';
-const AXIS = '#9fb0c7';
+const NAVY = '#5266eb';    // mercury blue — series chính
+const AMBER = '#d8b878';   // brand gold (dark) — vốn đọng
+const ROSE = '#fb7185';    // rose-400 — SKU sắp hết
+const STEEL = '#cdddff';   // ghost blue — bán chậm
+const GRID = 'rgba(255,255,255,0.08)';
+const AXIS = '#70707d';
 
 const TOOLTIP = {
-  backgroundColor: '#fff', borderColor: '#E7E0D3', borderRadius: 8,
-  fontSize: 12, boxShadow: '0 4px 14px rgba(27,42,65,0.10)',
+  background: '#1e1e2a', border: '1px solid rgba(255,255,255,0.12)', borderRadius: 8,
+  color: '#ededf3', fontSize: 12, boxShadow: '0 10px 30px rgba(0,0,0,.35)',
 } as const;
 
 const shortVnd = (n: number) =>
@@ -99,10 +99,10 @@ function ChartCard({ title, sub, onRefresh, children }: {
     <div className="glass-panel p-5">
       <div className="flex justify-between items-start mb-4">
         <div>
-          <h3 className="font-semibold text-navy-800 text-sm font-bold">{title}</h3>
-          <p className="text-[12px] text-navy-600 mt-0.5">{sub}</p>
+          <h3 className="font-semibold text-[#ededf3] text-sm font-bold">{title}</h3>
+          <p className="text-[12px] text-[#c3c3cc] mt-0.5">{sub}</p>
         </div>
-        <button onClick={onRefresh} className="text-navy-300 hover:text-navy-800 transition-colors" title="Tải lại">
+        <button onClick={onRefresh} className="text-[#70707d] hover:text-[#ededf3] transition-colors" title="Tải lại">
           <RefreshCw strokeWidth={1.75} className="w-3.5 h-3.5" />
         </button>
       </div>
@@ -112,10 +112,10 @@ function ChartCard({ title, sub, onRefresh, children }: {
 }
 
 const Loading = () => (
-  <div className="h-full flex items-center justify-center text-navy-600 text-xs animate-pulse">Đang tải dữ liệu...</div>
+  <div className="h-full flex items-center justify-center text-[#c3c3cc] text-xs animate-pulse">Đang tải dữ liệu...</div>
 );
 const Empty = () => (
-  <div className="h-full flex items-center justify-center text-center text-navy-500 text-xs px-4">
+  <div className="h-full flex items-center justify-center text-center text-[#c3c3cc] text-xs px-4">
     Chưa đủ lịch sử để vẽ xu hướng (cần ≥ 2 ngày quét).<br />Biểu đồ sẽ tự đầy dần khi máy chạy mỗi ngày.
   </div>
 );

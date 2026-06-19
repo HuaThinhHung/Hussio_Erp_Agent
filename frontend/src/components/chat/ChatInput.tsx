@@ -46,7 +46,7 @@ export default function ChatInput({ onSend, isLoading, onStop }: ChatInputProps)
   };
 
   return (
-    <div className="border-t border-line bg-white p-4 space-y-3 relative z-10">
+    <div className="border-t border-white/10 bg-[#1e1e2a] p-4 space-y-3 relative z-10">
       {/* Quick Prompts Chips */}
       <div className="flex gap-2 overflow-x-auto pb-1.5 scrollbar-hide">
         {QUICK_PROMPTS.map((prompt) => (
@@ -54,7 +54,7 @@ export default function ChatInput({ onSend, isLoading, onStop }: ChatInputProps)
             key={prompt}
             onClick={() => onSend(prompt)}
             disabled={isLoading}
-            className="flex-shrink-0 text-[13px] font-medium bg-cream hover:bg-navy-50 border border-line hover:border-navy-300 text-navy-600 hover:text-navy-800 px-3.5 py-1.5 rounded-full transition-all duration-200 disabled:opacity-40"
+            className="flex-shrink-0 text-[13px] font-medium bg-[#272735] hover:bg-[#272735] border border-white/10 hover:border-white/15 text-[#c3c3cc] hover:text-[#ededf3] px-3.5 py-1.5 rounded-full transition-all duration-200 disabled:opacity-40"
           >
             {prompt}
           </button>
@@ -62,7 +62,7 @@ export default function ChatInput({ onSend, isLoading, onStop }: ChatInputProps)
       </div>
 
       {/* Input Outer Shell */}
-      <div className="flex gap-3 items-end bg-cream border border-line rounded-lg px-4 py-3 focus-within:border-navy-800 focus-within:ring-2 focus-within:ring-navy-800/10 transition-all duration-200">
+      <div className="flex gap-3 items-end bg-[#272735] border border-white/10 rounded-lg px-4 py-3 focus-within:border-[#5266eb] focus-within:ring-2 focus-within:ring-[#5266eb]/30 transition-all duration-200">
         <textarea
           ref={textareaRef}
           value={input}
@@ -72,14 +72,14 @@ export default function ChatInput({ onSend, isLoading, onStop }: ChatInputProps)
           placeholder="Hỏi về tồn kho, doanh thu, gợi ý nhập/xả… (Enter để gửi)"
           aria-label="Nhập câu hỏi cho trợ lý AI"
           rows={1}
-          className="flex-1 bg-transparent text-charcoal placeholder-navy-300 resize-none outline-none text-sm leading-relaxed"
+          className="flex-1 bg-transparent text-[#ededf3] placeholder-[#70707d] resize-none outline-none text-sm leading-relaxed"
           style={{ minHeight: '24px', maxHeight: '120px' }}
         />
 
         {isLoading ? (
           <button
             onClick={onStop}
-            className="flex-shrink-0 w-8 h-8 bg-white hover:bg-rose-50 border border-line hover:border-rose-300 text-rose-500 rounded-md flex items-center justify-center transition-all duration-200"
+            className="flex-shrink-0 w-8 h-8 bg-[#272735] hover:bg-rose-500/15 border border-white/10 hover:border-rose-400/40 text-rose-400 rounded-md flex items-center justify-center transition-all duration-200"
             title="Dừng xử lý"
             aria-label="Dừng xử lý"
           >
@@ -92,8 +92,8 @@ export default function ChatInput({ onSend, isLoading, onStop }: ChatInputProps)
             className={cn(
               'flex-shrink-0 w-8 h-8 rounded-md flex items-center justify-center transition-all duration-200',
               input.trim()
-                ? 'bg-navy-800 hover:bg-navy-700 text-white'
-                : 'bg-cream text-navy-300 cursor-not-allowed border border-line'
+                ? 'bg-[#5266eb] hover:brightness-110 text-white'
+                : 'bg-[#272735] text-[#70707d] cursor-not-allowed border border-white/10'
             )}
             title="Gửi câu hỏi"
             aria-label="Gửi câu hỏi"
@@ -103,7 +103,7 @@ export default function ChatInput({ onSend, isLoading, onStop }: ChatInputProps)
         )}
       </div>
 
-      <div className="flex justify-between items-center text-[11px] text-navy-300 px-1 pt-1">
+      <div className="flex justify-between items-center text-[11px] text-[#70707d] px-1 pt-1">
         <span>Trợ lý AI nội bộ HUSSIO</span>
         <span>HUSSIO ERP Agent</span>
       </div>
