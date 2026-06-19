@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { Bell, CheckCircle2, AlertTriangle, XCircle, Clock } from 'lucide-react';
+import { Bell, CheckCircle2, AlertTriangle, XCircle, Clock } from '@/components/ui/icons';
 import { getInventoryAnalysis, getScrapeLog, ScrapeLogEntry } from '@/lib/api';
 import { cn } from '@/lib/utils';
 

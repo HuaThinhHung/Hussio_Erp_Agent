@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import {
   ShoppingCart, Sparkles, Download, Wallet, PackageX, TrendingUp, RotateCw, Lightbulb,
-} from 'lucide-react';
+} from '@/components/ui/icons';
 import {
   getPurchaseAdvisory, getProfitLoss,
   PurchaseAdvisory, AdvisorItem, AdvisorAction, ProfitLoss,
@@ -137,7 +137,7 @@ export default function AdvisorTab({ onAskAI }: AdvisorTabProps) {
           </div>
 
           {/* KPI */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 stagger-in">
             <Kpi icon={<ShoppingCart strokeWidth={1.75} className="w-4 h-4" />} label="Vốn cần để nhập"
               value={vndShort(data.kpi.buyValue) + ' đ'} sub={`${numVN(data.kpi.buyCount)} mã cần nhập`} valueClass="text-emerald-600" />
             <Kpi icon={<PackageX strokeWidth={1.75} className="w-4 h-4" />} label="Vốn đọng nên xả"

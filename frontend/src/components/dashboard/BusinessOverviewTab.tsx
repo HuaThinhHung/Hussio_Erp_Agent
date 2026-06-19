@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react';
 import {
   TrendingUp, Sparkles, RotateCw, Wallet, Megaphone, Boxes, Store,
   AlertTriangle, Activity,
-} from 'lucide-react';
+} from '@/components/ui/icons';
 import {
   getBusinessOverview, scrapeOverviewNow, getBusinessOverviewRaw, BusinessOverview, ShopRankRow,
 } from '@/lib/api';

@@ -5,7 +5,7 @@ import {
   Sparkles, RefreshCw, ShoppingCart, PackageX, BarChart3, AlertTriangle,
   CheckSquare, TrendingUp, TrendingDown, Minus, Clock, AlertCircle,
   ChevronRight, Zap, Target, Package,
-} from 'lucide-react';
+} from '@/components/ui/icons';
 import {
   getStrategyReport, generateStrategyReport,
   StrategyReport, StrategyPurchaseItem, StrategyLiquidationItem,

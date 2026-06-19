@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useMemo } from 'react';
-import { RefreshCw, FileSpreadsheet, LayoutDashboard, AlertTriangle } from 'lucide-react';
+import { RefreshCw, FileSpreadsheet, LayoutDashboard, AlertTriangle } from '@/components/ui/icons';
 import { listChannelTabsApi, fetchChannelTabApi, ChannelName, SheetTab } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import WebDashboard from './WebDashboard';

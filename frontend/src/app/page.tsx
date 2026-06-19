@@ -27,7 +27,7 @@ const CHANNEL_LABELS: Record<ChannelName, string> = {
 const isChannelTab = (t: string): t is ChannelName =>
   t === 'facebook' || t === 'shopee' || t === 'tiktok' || t === 'web';
 import { cn } from '@/lib/utils';
-import { MessageSquare, ArrowLeftRight, Menu, X } from 'lucide-react';
+import { MessageSquare, ArrowLeftRight, Menu, X } from '@/components/ui/icons';
 
 export default function HomePage() {
   const [activeTab, setActiveTab] = useState<string>('dashboard');
@@ -257,25 +257,27 @@ export default function HomePage() {
               </div>
             </header>
 
-            {/* Active Tab View Body */}
+            {/* Active Tab View Body — chuyển cảnh fade mượt khi đổi tab (key đổi → animate lại) */}
             <div className="flex-1 overflow-y-auto p-3 sm:p-4 md:p-6 scrollbar-thin">
-              {activeTab === 'dashboard' && <DashboardTab onAskAI={handleAskAI} onSwitchTab={setActiveTab} />}
-              {activeTab === 'business'  && <BusinessOverviewTab onAskAI={handleAskAI} />}
-              {activeTab === 'brain'     && <AiBrainTab onAskAI={handleAskAI} />}
-              {activeTab === 'strategy'  && <StrategyTab onAskAI={handleAskAI} />}
-              {activeTab === 'analysis' && <AnalysisTab onAskAI={handleAskAI} />}
-              {activeTab === 'advisor' && <AdvisorTab onAskAI={handleAskAI} />}
-              {activeTab === 'inventory' && (
-                <InventoryTab
-                  onAskAI={handleAskAI}
-                  onInventoryLoaded={handleInventoryLoaded}
-                  searchFilter={inventorySearch}
-                  setSearchFilter={setInventorySearch}
-                />
-              )}
-              {isChannelTab(activeTab) && (
-                <ChannelReportTab channel={activeTab} channelLabel={CHANNEL_LABELS[activeTab]} />
-              )}
+              <div key={activeTab} className="animate-fade-in">
+                {activeTab === 'dashboard' && <DashboardTab onAskAI={handleAskAI} onSwitchTab={setActiveTab} />}
+                {activeTab === 'business'  && <BusinessOverviewTab onAskAI={handleAskAI} />}
+                {activeTab === 'brain'     && <AiBrainTab onAskAI={handleAskAI} />}
+                {activeTab === 'strategy'  && <StrategyTab onAskAI={handleAskAI} />}
+                {activeTab === 'analysis' && <AnalysisTab onAskAI={handleAskAI} />}
+                {activeTab === 'advisor' && <AdvisorTab onAskAI={handleAskAI} />}
+                {activeTab === 'inventory' && (
+                  <InventoryTab
+                    onAskAI={handleAskAI}
+                    onInventoryLoaded={handleInventoryLoaded}
+                    searchFilter={inventorySearch}
+                    setSearchFilter={setInventorySearch}
+                  />
+                )}
+                {isChannelTab(activeTab) && (
+                  <ChannelReportTab channel={activeTab} channelLabel={CHANNEL_LABELS[activeTab]} />
+                )}
+              </div>
             </div>
           </main>
         </div>

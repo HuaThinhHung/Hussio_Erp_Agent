@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react';
 import {
   RefreshCw, RotateCw, Sparkles, Flame, Sprout, Snowflake, AlertTriangle,
   Boxes, Wallet, PackageX, TrendingUp, DollarSign, Percent, BarChart3, AlertCircle,
-} from 'lucide-react';
+} from '@/components/ui/icons';
 import {
   ComposedChart, Bar, Line, XAxis, YAxis, Tooltip, CartesianGrid, Legend, ResponsiveContainer,
 } from 'recharts';
@@ -163,7 +163,7 @@ export default function AnalysisTab({ onAskAI }: AnalysisTabProps) {
       </div>
 
       {/* ── KPI ───────────────────────────────────────────── */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 stagger-in">
         <Kpi icon={<Boxes strokeWidth={1.75} className="w-4 h-4" />} label="Tổng giá trị tồn"
           value={vndShort(data.totalStockValue) + ' đ'} sub={`${numVN(data.totalQty)} cái trong kho`} valueClass="text-navy-800" />
         <Kpi icon={<Wallet strokeWidth={1.75} className="w-4 h-4" />} label="Vốn đọng (hàng chậm)"

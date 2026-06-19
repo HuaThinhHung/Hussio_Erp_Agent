@@ -1,6 +1,6 @@
 'use client';
 
-import { Package, Wallet, ShoppingCart, Search } from 'lucide-react';
+import { Package, Wallet, ShoppingCart, Search } from '@/components/ui/icons';
 import { cn } from '@/lib/utils';
 
 /**

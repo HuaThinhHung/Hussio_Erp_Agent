@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import {
   BrainCircuit, Sparkles, RotateCw, AlertTriangle, CheckCircle2, TrendingUp, Eye, Activity,
-} from 'lucide-react';
+} from '@/components/ui/icons';
 import {
   getBrain, generateBrain, getAnomalies, BrainReport, Anomaly,
 } from '@/lib/api';

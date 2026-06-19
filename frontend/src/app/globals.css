@@ -85,6 +85,11 @@ body {
 .animate-slide-left { animation: fadeSlideInLeft .3s ease-out forwards; }
 .cursor-blink    { animation: blink 1s step-end infinite; }
 
+/* ── Robot login: mí mắt chớp ("quan sát") + đồng tử dõi con trỏ ── */
+@keyframes eyeBlink { 0%, 92%, 100% { transform: scaleY(0); } 96% { transform: scaleY(1); } }
+.robot-eyelid { position: absolute; inset: 0; transform-origin: top center; transform: scaleY(0); animation: eyeBlink 5.5s infinite; }
+.robot-pupil  { transition: transform .12s ease-out; will-change: transform; }
+
 /* skeleton sáng */
 .skeleton {
   background: linear-gradient(90deg, #efeae0 25%, #f7f3ec 50%, #efeae0 75%);

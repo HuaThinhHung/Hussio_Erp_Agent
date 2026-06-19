@@ -164,11 +164,19 @@ app.listen(PORT, () => {
   logger.info(`📡 Claude Model: ${process.env.CLAUDE_MODEL || 'claude-sonnet-4-6'}`);
   logger.info(`🏪 ERP: ${process.env.QERP_BASE_URL}`);
 
-  // Start cron jobs
-  startScheduler();
+  // Start cron jobs — tắt được trên máy dev (DISABLE_SCHEDULER=true) để không quét/gửi báo cáo trùng máy server
+  if (process.env.DISABLE_SCHEDULER === 'true') {
+    logger.warn('⏸️  Scheduler TẮT (DISABLE_SCHEDULER=true) — máy dev, không chạy cron quét/báo cáo');
+  } else {
+    startScheduler();
+  }
 
-  // Start Telegram bot polling (receives & responds to messages via Claude)
-  startTelegramBot();
+  // Start Telegram bot polling — tắt được trên máy dev (DISABLE_TELEGRAM=true) để tránh xung đột 409 với bot máy server
+  if (process.env.DISABLE_TELEGRAM === 'true') {
+    logger.warn('⏸️  Telegram bot TẮT (DISABLE_TELEGRAM=true) — máy dev, tránh xung đột polling với máy server');
+  } else {
+    startTelegramBot();
+  }
 });
 
 export default app;

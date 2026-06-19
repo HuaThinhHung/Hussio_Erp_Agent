@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { getInventoryFull, AnalysisItem, StockTag } from '@/lib/api';
-import { Search, AlertTriangle, PackageX, Sparkles, Boxes, X } from 'lucide-react';
+import { Search, AlertTriangle, PackageX, Sparkles, Boxes, X } from '@/components/ui/icons';
 import QerpConnect from './QerpConnect';
 import { cn } from '@/lib/utils';
 

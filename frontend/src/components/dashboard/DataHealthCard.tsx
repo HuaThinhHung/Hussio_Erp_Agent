@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Stethoscope, RotateCw, CheckCircle2, AlertTriangle, XCircle } from 'lucide-react';
+import { Stethoscope, RotateCw, CheckCircle2, AlertTriangle, XCircle } from '@/components/ui/icons';
 import { getDataHealth, DataHealth, HealthStatus } from '@/lib/api';
 import { cn } from '@/lib/utils';
 

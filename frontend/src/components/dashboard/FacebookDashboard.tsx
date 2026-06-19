@@ -6,7 +6,7 @@ import {
 } from 'recharts';
 import {
   TrendingUp, ShoppingBag, CalendarDays, Award, RefreshCw, FileSpreadsheet, AlertTriangle, Inbox,
-} from 'lucide-react';
+} from '@/components/ui/icons';
 import { getFacebookDashboard, FacebookDashboardData, FacebookMonthSummary } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import ChannelDashboardSkeleton from './ChannelDashboardSkeleton';
@@ -128,7 +128,7 @@ export default function FacebookDashboard({ onViewRaw }: Props) {
       </div>
 
       {/* KPI cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 stagger-in">
         <KpiCard icon={<TrendingUp strokeWidth={1.75} className="w-4 h-4 text-emerald-600" />}
                  label="Doanh thu tháng" value={moneyShort(shown.totalRevenue)}
                  sub={`${numVN(shown.totalRevenue)} đ`} />

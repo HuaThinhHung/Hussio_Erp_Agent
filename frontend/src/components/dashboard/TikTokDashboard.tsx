@@ -7,7 +7,7 @@ import {
 } from 'recharts';
 import {
   Target, TrendingUp, Percent, Wallet, CalendarDays, RefreshCw, FileSpreadsheet, Music2, AlertTriangle, Inbox,
-} from 'lucide-react';
+} from '@/components/ui/icons';
 import { getTikTokDashboard, TikTokDashboardData, TikTokMonthSummary } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import ChannelDashboardSkeleton from './ChannelDashboardSkeleton';
@@ -159,7 +159,7 @@ export default function TikTokDashboard({ onViewRaw }: Props) {
       </div>
 
       {/* KPI cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 stagger-in">
         <KpiCard icon={<Target strokeWidth={1.75} className="w-4 h-4 text-navy-600" />}
                  label="Mục tiêu NMV" value={shown.targetTotal ? moneyShort(shown.targetTotal) : '—'}
                  sub={shown.targetTotal ? `Tháng ${shown.month}` : 'Chưa có target'} />

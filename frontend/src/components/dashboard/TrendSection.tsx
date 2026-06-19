@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react';
 import {
   AreaChart, Area, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
 } from 'recharts';
-import { RefreshCw } from 'lucide-react';
+import { RefreshCw } from '@/components/ui/icons';
 import { getInventoryTrend, InventoryTrendPoint } from '@/lib/api';
 
 /** Xu hướng KHO theo ngày (bổ sung cho "Doanh thu theo ngày") — dùng chung style recharts với dashboard. */

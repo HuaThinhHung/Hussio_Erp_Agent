@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useRef, KeyboardEvent } from 'react';
-import { Send, Square } from 'lucide-react';
+import { Send, Square } from '@/components/ui/icons';
 import { cn } from '@/lib/utils';
 
 interface ChatInputProps {

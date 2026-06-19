@@ -18,7 +18,7 @@ import {
   Lightbulb,
   TrendingUp,
   BrainCircuit,
-} from 'lucide-react';
+} from '@/components/ui/icons';
 import { cn } from '@/lib/utils';
 import Logo from './Logo';
 import { getCurrentUser, getToken, clearAuth, AuthUser } from '@/lib/api';
@@ -75,7 +75,7 @@ export default function Sidebar({ activeTab, setActiveTab, serverOnline }: Sideb
       )}>
         {/* Logo */}
         <div className="flex items-center gap-3 min-w-0">
-          <Logo size={36} />
+          <Logo size={36} dark />
           <div
             className={cn(
               'transition-all duration-300 overflow-hidden whitespace-nowrap',

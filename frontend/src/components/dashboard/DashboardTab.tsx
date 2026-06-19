@@ -8,7 +8,7 @@ import {
 import {
   RefreshCw, Sparkles, Send, Target, Wallet, TrendingUp, Package,
   CheckCircle2, XCircle, AlertCircle, AlertTriangle, RotateCw,
-} from 'lucide-react';
+} from '@/components/ui/icons';
 import {
   getSystemStatus, triggerTelegramReport, getRevenueLive, getDataLatest, collectDataNow, getProfitLoss, runAiAnalysisApi, getMonthlyTrend, getInventoryAnalysis, getScrapeLog,
   ApiStatusData, RevenueData, DaySnapshot, ProfitLoss, MonthlyTrendPoint, InventoryAnalysis, ScrapeLogEntry,

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
-import { RotateCw, LogIn, CheckCircle2, AlertTriangle, Loader2 } from 'lucide-react';
+import { RotateCw, LogIn, CheckCircle2, AlertTriangle, Loader2 } from '@/components/ui/icons';
 import { getQerpStatus, startQerpLoginApi, scrapeInventoryNow, QerpStatus } from '@/lib/api';
 import { cn } from '@/lib/utils';
 
