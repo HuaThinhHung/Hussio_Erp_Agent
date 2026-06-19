@@ -1,5 +1,7 @@
 # HUSSIO ERP AI Agent — Project Context
 
+> 🔁 **Làm việc trên máy khác / đồng bộ 2 máy?** Đọc [DONG-BO-2-MAY.md](./DONG-BO-2-MAY.md) — tóm tắt hiện trạng, cách lấy `.env` (zip/Drive), và ràng buộc cần giữ.
+
 ## Tổng quan
 
 Trung tâm điều hành (AI COO) cho **HUSSIO** — thương hiệu thời trang nam công sở Việt Nam.

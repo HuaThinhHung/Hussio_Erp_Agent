@@ -7,6 +7,7 @@ Hệ thống **quét kho Q-ERP mỗi sáng**, **đọc doanh thu từ Google She
 
 > 📘 Tài liệu kiến trúc đầy đủ (cấu trúc thư mục, endpoint, env, cron, tool AI): xem **[CLAUDE.md](./CLAUDE.md)**.
 > 🛠 Hướng dẫn cài đặt · vận hành · triển khai tên miền · chuyển máy: xem **[HUONG-DAN.md](./HUONG-DAN.md)**.
+> 🔁 Đồng bộ 2 máy + bàn giao cho Claude máy khác (code qua Git, `.env` qua zip/Drive): xem **[DONG-BO-2-MAY.md](./DONG-BO-2-MAY.md)**.
 
 ---
 
