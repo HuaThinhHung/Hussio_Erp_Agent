@@ -5,11 +5,16 @@ import { Lock, Loader2, Eye, EyeOff, ShieldCheck, User } from '@/components/ui/i
 import { checkAccess, login } from '@/lib/api';
 
 /**
- * Màn ĐĂNG NHẬP — bố cục chia đôi:
- *  - TRÁI: form đăng nhập trên nền kem sạch.
- *  - PHẢI: panel thương hiệu 3D — logo chó nổi khối, NGHIÊNG theo con trỏ chuột.
- * Logic cổng giữ nguyên: /api/auth/check → gate=false hoặc đã có token ⇒ vào thẳng.
+ * Màn ĐĂNG NHẬP — chia đôi:
+ *  - TRÁI: form đăng nhập (giữ NGUYÊN logic auth).
+ *  - PHẢI: LOGO greyhound HUSSIO thật, PHÓNG TO (trắng trên nền navy), nghiêng/“nhìn”
+ *    theo con trỏ chuột THỜI GIAN THỰC (requestAnimationFrame + nội suy lerp → mượt,
+ *    cả X lẫn Y) + lơ lửng nhẹ. KHÔNG dùng video. Tôn trọng prefers-reduced-motion.
+ * Logic cổng giữ nguyên: /api/auth/check.
  */
+
+const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
 function useTypewriter(text: string, speed = 38, startDelay = 650) {
   const [out, setOut] = useState('');
@@ -30,6 +35,84 @@ function useTypewriter(text: string, speed = 38, startDelay = 650) {
   return { out, done };
 }
 
+/**
+ * LogoMascot — logo greyhound HUSSIO phóng to, nghiêng theo con trỏ (3D parallax).
+ *  - target = mục tiêu tính từ con trỏ; cur = giá trị nội suy mỗi frame (mượt).
+ *  - transform: perspective + rotateX/Y theo con trỏ + dịch nhẹ + lơ lửng (bob).
+ *  - Hỗ trợ cả chuột & chạm; prefers-reduced-motion → đứng yên.
+ */
+function LogoMascot() {
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const logoRef = useRef<HTMLImageElement>(null);
+  const target  = useRef({ x: 0, y: 0 });
+  const cur     = useRef({ x: 0, y: 0 });
+
+  useEffect(() => {
+    const reduce = typeof window !== 'undefined'
+      && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+    const aimAt = (clientX: number, clientY: number) => {
+      const el = wrapRef.current;
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      const cx = r.left + r.width / 2;
+      const cy = r.top + r.height / 2;
+      target.current.x = clamp((clientX - cx) / (r.width * 0.7), -1, 1);
+      target.current.y = clamp((clientY - cy) / (r.height * 0.7), -1, 1);
+    };
+    const onMove  = (e: MouseEvent) => aimAt(e.clientX, e.clientY);
+    const onTouch = (e: TouchEvent) => { const t = e.touches[0]; if (t) aimAt(t.clientX, t.clientY); };
+    window.addEventListener('mousemove', onMove, { passive: true });
+    window.addEventListener('touchmove', onTouch, { passive: true });
+    const cleanup = () => {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('touchmove', onTouch);
+    };
+
+    if (reduce) {
+      if (logoRef.current) logoRef.current.style.transform = 'none';
+      cleanup();
+      return cleanup;
+    }
+
+    let raf = 0;
+    let last = performance.now();
+    const frame = (now: number) => {
+      const dt = Math.min(64, now - last); last = now;
+      const k = 1 - Math.pow(0.0016, dt / 1000); // lerp độc lập framerate → mượt
+      cur.current.x = lerp(cur.current.x, target.current.x, k);
+      cur.current.y = lerp(cur.current.y, target.current.y, k);
+
+      const x = cur.current.x, y = cur.current.y;
+      const bob = Math.sin(now / 1000 * 1.1) * 5;   // lơ lửng nhẹ (px)
+      if (logoRef.current) {
+        logoRef.current.style.transform =
+          `perspective(1100px) rotateY(${(x * 12).toFixed(2)}deg) rotateX(${(-y * 10).toFixed(2)}deg) ` +
+          `translate3d(${(x * 14).toFixed(2)}px, ${(y * 10 + bob).toFixed(2)}px, 0)`;
+      }
+      raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
+
+    return () => { cancelAnimationFrame(raf); cleanup(); };
+  }, []);
+
+  return (
+    <div ref={wrapRef} className="relative w-full flex items-center justify-center select-none" style={{ perspective: '1100px' }}>
+      {/* vầng sáng mờ rất nhẹ sau logo — tạo chiều sâu, không glow chói */}
+      <div className="absolute w-[58%] aspect-square rounded-full bg-white/[0.04] blur-2xl pointer-events-none" />
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        ref={logoRef}
+        src="/hussio-logo-full.png"
+        alt="HUSSIO"
+        draggable={false}
+        className="relative w-[74%] max-w-[400px] object-contain will-change-transform [filter:brightness(0)_invert(1)]"
+      />
+    </div>
+  );
+}
+
 export default function AccessGate({ children }: { children: React.ReactNode }) {
   const [status, setStatus]     = useState<'checking' | 'ok' | 'need'>('checking');
   const [username, setUsername] = useState('');
@@ -38,9 +121,7 @@ export default function AccessGate({ children }: { children: React.ReactNode }) 
   const [error, setError]       = useState('');
   const [busy, setBusy]         = useState(false);
 
-  const tiltRef = useRef<HTMLDivElement>(null);
-
-  const greet = useTypewriter('Xin chào anh. Mời đăng nhập trung tâm điều hành HUSSIO.');
+  const greet = useTypewriter('Xin chào anh. Di chuột để HUSSIO dõi theo — rồi mời đăng nhập.');
 
   const verify = async () => {
     try {
@@ -56,22 +137,6 @@ export default function AccessGate({ children }: { children: React.ReactNode }) 
     const onExpired = () => { setStatus('need'); setPassword(''); setError('Phiên đã hết hạn, vui lòng đăng nhập lại.'); };
     window.addEventListener('hussio-auth-expired', onExpired);
     return () => window.removeEventListener('hussio-auth-expired', onExpired);
-  }, []);
-
-  // Hiệu ứng 3D: panel thương hiệu nghiêng nhẹ theo con trỏ chuột
-  useEffect(() => {
-    const onMove = (e: MouseEvent) => {
-      const card = tiltRef.current;
-      if (!card) return;
-      const r = card.getBoundingClientRect();
-      if (!r.width) return;
-      const px = (e.clientX - (r.left + r.width / 2)) / (r.width / 2);   // -1..1
-      const py = (e.clientY - (r.top + r.height / 2)) / (r.height / 2);  // -1..1
-      const max = 9;
-      card.style.transform = `rotateY(${Math.max(-1, Math.min(1, px)) * max}deg) rotateX(${Math.max(-1, Math.min(1, -py)) * max}deg)`;
-    };
-    window.addEventListener('mousemove', onMove);
-    return () => window.removeEventListener('mousemove', onMove);
   }, []);
 
   const submit = async (e: React.FormEvent) => {
@@ -98,7 +163,7 @@ export default function AccessGate({ children }: { children: React.ReactNode }) 
     );
   }
 
-  // status === 'need' → màn đăng nhập chia đôi
+  // status === 'need'
   return (
     <div className="h-[100dvh] w-screen flex flex-col md:flex-row bg-cream overflow-hidden">
       {/* ── TRÁI: Form ───────────────────────────────────────── */}
@@ -165,46 +230,20 @@ export default function AccessGate({ children }: { children: React.ReactNode }) 
         </form>
       </div>
 
-      {/* ── PHẢI: Panel thương hiệu 3D (nghiêng theo chuột) ──── */}
-      <div
-        className="order-1 md:order-2 flex-1 relative overflow-hidden bg-navy-800 flex items-center justify-center h-[34vh] md:h-auto"
-        style={{ perspective: '1100px' }}
-      >
-        {/* nền chấm mờ — không glow */}
+      {/* ── PHẢI: Logo greyhound to, dõi theo chuột ──────────── */}
+      <div className="order-1 md:order-2 flex-1 relative overflow-hidden bg-navy-800 flex flex-col items-center justify-center h-[40vh] md:h-auto">
+        {/* nền chấm mờ */}
         <div className="absolute inset-0 opacity-[0.05] pointer-events-none"
           style={{ backgroundImage: 'radial-gradient(circle at 1px 1px, #fff 1px, transparent 0)', backgroundSize: '26px 26px' }} />
 
         {/* masthead */}
-        <div className="absolute top-5 left-6 z-10 flex items-center gap-2.5">
-          <span className="text-[15px] font-display font-bold tracking-[0.22em] text-white">HUSSIO</span>
-          <span className="text-[11px] text-navy-300 border-l border-white/15 pl-2.5 tracking-wide">ERP AGENT</span>
-        </div>
+        <div className="absolute top-5 left-6 z-10 text-[11px] tracking-[0.2em] text-navy-300 select-none">ERP · WMS · AI AGENT</div>
 
-        {/* Card 3D */}
-        <div
-          ref={tiltRef}
-          className="relative z-[1] flex flex-col items-center transition-transform duration-150 ease-out will-change-transform"
-          style={{ transformStyle: 'preserve-3d' }}
-        >
-          <div
-            className="w-28 h-28 rounded-2xl bg-white border border-white/10 flex items-center justify-center p-3 shadow-navy"
-            style={{ transform: 'translateZ(45px)' }}
-          >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/hussio-logo.png" alt="HUSSIO" className="w-full h-full object-contain" />
-          </div>
-          <span className="mt-5 text-[26px] font-display font-bold tracking-[0.18em] text-white" style={{ transform: 'translateZ(28px)' }}>HUSSIO</span>
-          <div className="mt-3 w-10 h-0.5 bg-gold" style={{ transform: 'translateZ(20px)' }} />
-          <p className="mt-3 text-[13px] text-navy-200 text-center max-w-[260px] leading-relaxed" style={{ transform: 'translateZ(14px)' }}>
-            Trung tâm điều hành · Thời trang nam công sở
-          </p>
-        </div>
-
-        {/* lớp phủ tối nhẹ dưới */}
-        <div className="absolute inset-x-0 bottom-0 h-1/4 bg-gradient-to-t from-navy-900/60 to-transparent pointer-events-none" />
+        {/* Logo mascot */}
+        <LogoMascot />
 
         {/* lời chào (typewriter) — desktop */}
-        <p className="hidden md:block absolute bottom-12 inset-x-0 z-10 px-8 mx-auto max-w-[360px] text-center text-[14px] text-navy-50 leading-relaxed min-h-[44px]">
+        <p className="hidden md:block absolute bottom-12 inset-x-0 z-10 px-8 mx-auto max-w-[380px] text-center text-[14px] text-navy-50 leading-relaxed min-h-[44px]">
           {greet.out}
           {!greet.done && <span className="cursor-blink inline-block w-[2px] h-[1.05em] bg-navy-50 align-middle ml-0.5" />}
         </p>

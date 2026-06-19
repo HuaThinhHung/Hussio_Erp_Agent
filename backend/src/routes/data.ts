@@ -29,6 +29,7 @@ import { buildOutcomeReview } from '../services/outcomeService';
 import { startQerpLogin, getLoginState } from '../services/qerpLoginService';
 import { buildPurchaseAdvisory } from '../services/advisorService';
 import { buildStrategyReport } from '../services/strategyAdvisorService';
+import { analyzeSizeCurve } from '../services/sizeCurveService';
 import {
   getLatestSnapshot,
   getLatestInventorySnapshot,
@@ -119,6 +120,22 @@ router.get('/inventory-analysis', async (_req: Request, res: Response) => {
       return res.json({ success: true, data: null, message: 'Chưa có dữ liệu tồn kho. Chạy quét Q-ERP trước.' });
     }
     return res.json({ success: true, data: { scrapedAt: snap.scrapedAt, ...buildInventoryAnalysis(snap.inventory) } });
+  } catch (error) {
+    return res.status(500).json({ success: false, error: (error as Error).message });
+  }
+});
+
+/** GET /api/data/size-curve — phân tích size gãy/cạn theo mã+màu (đặc thù thời trang)
+ *  ?productCode=442 (lọc 1 dòng) · ?limit=40 · ?minSold30=1 · ?lowThreshold=2 */
+router.get('/size-curve', async (req: Request, res: Response) => {
+  try {
+    const data = await analyzeSizeCurve({
+      productCode:  (req.query.productCode as string) || undefined,
+      limit:        req.query.limit ? parseInt(req.query.limit as string) : undefined,
+      minSold30:    req.query.minSold30 ? Number(req.query.minSold30) : undefined,
+      lowThreshold: req.query.lowThreshold ? Number(req.query.lowThreshold) : undefined,
+    });
+    return res.json({ success: true, data });
   } catch (error) {
     return res.status(500).json({ success: false, error: (error as Error).message });
   }

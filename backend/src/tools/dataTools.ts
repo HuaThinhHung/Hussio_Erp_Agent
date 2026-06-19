@@ -19,6 +19,7 @@ import { getDailyKpiSeries } from '../services/historyService';
 import { simulatePurchase } from '../services/scenarioService';
 import { buildOutcomeReview } from '../services/outcomeService';
 import { buildWebDashboard, buildShopeeDashboard, buildTikTokDashboard, buildFacebookDashboard } from '../services/channelDashboardService';
+import { analyzeSizeCurve } from '../services/sizeCurveService';
 import { fetchRevenue, computeProfitLoss, fetchMonthlyTrend } from '../lib/sheetClient';
 import { logger } from '../lib/logger';
 
@@ -75,6 +76,19 @@ export const DATA_TOOLS: Anthropic.Tool[] = [
         query: { type: 'string', description: 'Mã SKU hoặc một phần tên sản phẩm cần tra cứu (vd: "428-1", "sơ mi").' },
       },
       required: ['query'],
+    },
+  },
+  {
+    name: 'get_size_curve',
+    description:
+      'Phân tích SIZE CURVE — phát hiện mã+màu ĐANG BÁN nhưng bị "gãy size" (hết/thiếu size như S/M/L/XL trong khi size khác còn nhiều) → MẤT DOANH SỐ. ' +
+      'Trả về số nhóm gãy size, tổng cầu 30 ngày đang bị bỏ lỡ, và danh sách mã+màu cần bổ size gấp (kèm size nào thiếu/cạn). ' +
+      'Dùng khi sếp hỏi "mã nào gãy size?", "size nào hay hết?", "có thiếu size không?", "nên bổ/nhập size nào?".',
+    input_schema: {
+      type: 'object',
+      properties: {
+        productCode: { type: 'string', description: 'Lọc theo 1 mã gốc (vd "442"). Bỏ trống = quét toàn kho.' },
+      },
     },
   },
   {
@@ -221,6 +235,22 @@ async function toolSkuStock(query: string): Promise<string> {
     scrapedAt: snap.scrapedAt,
     sum: { available: sumAvailable, total: sumTotal, onway: sumOnway },
     items: detailed,
+  });
+}
+
+async function toolSizeCurve(productCode?: string): Promise<string> {
+  const res = await analyzeSizeCurve({ productCode: productCode || undefined, limit: 15 });
+  if (!res.snapshotDate) return 'Chưa có dữ liệu tồn kho. Cần quét Q-ERP trước.';
+  const broken = res.groups.filter((g) => g.brokenSizes.length > 0);
+  return JSON.stringify({
+    snapshotDate: res.snapshotDate,
+    summary: res.summary,
+    brokenGroups: broken.slice(0, 12).map((g) => ({
+      code: g.lineCode, name: g.name, color: g.color, category: g.category,
+      severity: g.severity, sold30: g.soldTotal, available: g.availTotal,
+      sizes: g.sizes.map((s) => `${s.size}:av${s.available}/sold${s.sold30}`),
+      brokenSizes: g.brokenSizes.map((b) => `${b.size}(${b.reason})`),
+    })),
   });
 }
 
@@ -409,6 +439,8 @@ export async function executeTool(toolName: string, input: Record<string, unknow
         return await toolSkuStock(String(input.query ?? ''));
       case 'get_purchase_advisory':
         return await toolPurchaseAdvisory();
+      case 'get_size_curve':
+        return await toolSizeCurve(input.productCode != null ? String(input.productCode) : undefined);
       case 'get_revenue_pl':
         return await toolRevenuePL();
       case 'get_business_overview':
