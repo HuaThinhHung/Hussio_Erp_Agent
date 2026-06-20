@@ -156,8 +156,10 @@ export const DATA_TOOLS: Anthropic.Tool[] = [
   {
     name: 'get_channel_dashboard',
     description:
-      'Số liệu 1 KÊNH BÁN tháng hiện tại từ Google Sheet kênh: web | shopee | tiktok | facebook — mục tiêu vs thực đạt, %, ' +
-      'và chỉ số riêng kênh (đơn/AOV/CR/lãi gộp/top SP). Dùng khi sếp hỏi riêng 1 kênh ("Shopee tháng này thế nào", "TikTok đạt mấy %").',
+      'Số liệu 1 KÊNH BÁN từ Google Sheet kênh: web | shopee | tiktok | facebook — mục tiêu vs thực đạt, %, và CHỈ SỐ RIÊNG KÊNH. ' +
+      'WEB (thông số website): doanh thu vs mục tiêu, LƯỢT TRUY CẬP (traffic), TỈ LỆ CHUYỂN ĐỔI (CR%), chi phí ads, số liệu THEO NGÀY ' +
+      '(ngày tốt/kém nhất, 7 ngày gần nhất), so sánh NHIỀU THÁNG, mục tiêu năm. Shopee/TikTok/FB: đơn/AOV/CR/lãi gộp/top SP. ' +
+      'Dùng khi sếp hỏi riêng 1 kênh hoặc HỎI VỀ THÔNG SỐ WEBSITE ("traffic web bao nhiêu", "CR web tháng này", "web đạt mấy %", "ngày nào web bán tốt nhất").',
     input_schema: {
       type: 'object',
       properties: { channel: { type: 'string', enum: ['web', 'shopee', 'tiktok', 'facebook'], description: 'Tên kênh.' } },
@@ -401,10 +403,29 @@ async function toolSimulatePurchase(query: string, qty: number, leadDays?: numbe
 async function toolChannelDashboard(channel: string): Promise<string> {
   switch ((channel || '').toLowerCase()) {
     case 'web': {
-      const c = (await buildWebDashboard()).currentMonth;
-      return JSON.stringify(c
-        ? { channel: 'web', month: c.monthLabel, target: r(c.targetRev), actual: r(c.actualRev), pctTarget: c.pctTarget, status: c.status, trafficAvg: r(c.trafficAvg), crPctAvg: c.crPctAvg }
-        : { channel: 'web', note: 'Chưa có dữ liệu kênh Web tháng này.' });
+      const d = await buildWebDashboard();
+      const c = d.currentMonth;
+      if (!c) return JSON.stringify({ channel: 'web', note: 'Chưa có dữ liệu kênh Web tháng này.' });
+      const withData = (c.daily || []).filter((x) => x.actualRev > 0);
+      const totalAds = (c.daily || []).reduce((s, x) => s + (x.adsCost || 0), 0);
+      const byRev = [...withData].sort((a, b) => b.actualRev - a.actualRev);
+      const best = byRev[0] ?? null;
+      const worst = byRev[byRev.length - 1] ?? null;
+      const last7 = withData.slice(-7).map((x) => ({ date: x.date, rev: r(x.actualRev), traffic: x.traffic, crPct: x.crPct }));
+      return JSON.stringify({
+        channel: 'web', month: c.monthLabel,
+        targetRev: r(c.targetRev), actualRev: r(c.actualRev), pctTarget: c.pctTarget, status: c.status,
+        trafficAvg: r(c.trafficAvg), crPctAvg: c.crPctAvg, adsCostTotal: r(totalAds),
+        daysWithData: withData.length,
+        bestDay: best ? { date: best.date, rev: r(best.actualRev), traffic: best.traffic, crPct: best.crPct } : null,
+        worstDay: worst ? { date: worst.date, rev: r(worst.actualRev) } : null,
+        last7Days: last7,
+        recentMonths: (d.allMonths || []).slice(-4).map((m) => ({
+          month: m.monthLabel, target: r(m.targetRev), actual: r(m.actualRev), pctTarget: m.pctTarget, trafficAvg: r(m.trafficAvg), crPctAvg: m.crPctAvg,
+        })),
+        yearlyTarget: d.yearlyTarget ? { year: d.yearlyTarget.year, total: r(d.yearlyTarget.total) } : null,
+        warnings: (d.warnings || []).slice(0, 3),
+      });
     }
     case 'shopee': {
       const c = (await buildShopeeDashboard()).current;

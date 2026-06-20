@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { Lock, Loader2, Eye, EyeOff, ShieldCheck, User } from '@/components/ui/icons';
 import { checkAccess, login } from '@/lib/api';
+import ThemeToggle from './ThemeToggle';
 
 /**
  * Màn ĐĂNG NHẬP — chia đôi:
@@ -16,49 +17,27 @@ import { checkAccess, login } from '@/lib/api';
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
-function useTypewriter(text: string, speed = 38, startDelay = 650) {
-  const [out, setOut] = useState('');
-  const [done, setDone] = useState(false);
-  useEffect(() => {
-    setOut(''); setDone(false);
-    let i = 0;
-    let timer: ReturnType<typeof setInterval>;
-    const start = setTimeout(() => {
-      timer = setInterval(() => {
-        i += 1;
-        setOut(text.slice(0, i));
-        if (i >= text.length) { clearInterval(timer); setDone(true); }
-      }, speed);
-    }, startDelay);
-    return () => { clearTimeout(start); clearInterval(timer); };
-  }, [text, speed, startDelay]);
-  return { out, done };
-}
-
 /**
- * LogoMascot — logo greyhound HUSSIO phóng to, nghiêng theo con trỏ (3D parallax).
- *  - target = mục tiêu tính từ con trỏ; cur = giá trị nội suy mỗi frame (mượt).
- *  - transform: perspective + rotateX/Y theo con trỏ + dịch nhẹ + lơ lửng (bob).
- *  - Hỗ trợ cả chuột & chạm; prefers-reduced-motion → đứng yên.
+ * DogFace — gương mặt cún HOẠT HÌNH dễ thương của HUSSIO (SVG thuần):
+ *   • 2 mắt to, TRÒNG đảo theo con trỏ realtime (rAF + lerp) + tự CHỚP MẮT
+ *   • đầu nghiêng nhẹ theo con trỏ + lơ lửng; vòng cổ nhắc tới greyhound
+ *   • không ảnh/không credit. prefers-reduced-motion → đứng yên.
  */
-function LogoMascot() {
-  const wrapRef = useRef<HTMLDivElement>(null);
-  const logoRef = useRef<HTMLImageElement>(null);
-  const target  = useRef({ x: 0, y: 0 });
-  const cur     = useRef({ x: 0, y: 0 });
+function DogFace() {
+  const rootRef   = useRef<SVGSVGElement>(null);
+  const pupilsRef = useRef<SVGGElement>(null);
+  const lidsRef   = useRef<SVGGElement>(null);
+  const target = useRef({ x: 0, y: 0 });
+  const cur    = useRef({ x: 0, y: 0 });
 
   useEffect(() => {
     const reduce = typeof window !== 'undefined'
       && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-
     const aimAt = (clientX: number, clientY: number) => {
-      const el = wrapRef.current;
-      if (!el) return;
+      const el = rootRef.current; if (!el) return;
       const r = el.getBoundingClientRect();
-      const cx = r.left + r.width / 2;
-      const cy = r.top + r.height / 2;
-      target.current.x = clamp((clientX - cx) / (r.width * 0.7), -1, 1);
-      target.current.y = clamp((clientY - cy) / (r.height * 0.7), -1, 1);
+      target.current.x = clamp((clientX - (r.left + r.width / 2)) / (r.width * 0.65), -1, 1);
+      target.current.y = clamp((clientY - (r.top + r.height / 2)) / (r.height * 0.65), -1, 1);
     };
     const onMove  = (e: MouseEvent) => aimAt(e.clientX, e.clientY);
     const onTouch = (e: TouchEvent) => { const t = e.touches[0]; if (t) aimAt(t.clientX, t.clientY); };
@@ -68,47 +47,108 @@ function LogoMascot() {
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('touchmove', onTouch);
     };
+    if (reduce) { cleanup(); return cleanup; }
 
-    if (reduce) {
-      if (logoRef.current) logoRef.current.style.transform = 'none';
-      cleanup();
-      return cleanup;
-    }
-
-    let raf = 0;
-    let last = performance.now();
+    let raf = 0, last = performance.now();
     const frame = (now: number) => {
       const dt = Math.min(64, now - last); last = now;
-      const k = 1 - Math.pow(0.0016, dt / 1000); // lerp độc lập framerate → mượt
+      const k = 1 - Math.pow(0.0018, dt / 1000);
       cur.current.x = lerp(cur.current.x, target.current.x, k);
       cur.current.y = lerp(cur.current.y, target.current.y, k);
-
       const x = cur.current.x, y = cur.current.y;
-      const bob = Math.sin(now / 1000 * 1.1) * 5;   // lơ lửng nhẹ (px)
-      if (logoRef.current) {
-        logoRef.current.style.transform =
-          `perspective(1100px) rotateY(${(x * 12).toFixed(2)}deg) rotateX(${(-y * 10).toFixed(2)}deg) ` +
-          `translate3d(${(x * 14).toFixed(2)}px, ${(y * 10 + bob).toFixed(2)}px, 0)`;
-      }
+      const bob = Math.sin(now / 1000 * 1.1) * 3;
+      if (pupilsRef.current) pupilsRef.current.style.transform = `translate(${(x * 6).toFixed(2)}px, ${(y * 3.5).toFixed(2)}px)`;
+      if (rootRef.current)   rootRef.current.style.transform   = `translateY(${bob.toFixed(2)}px) rotate(${(x * 3).toFixed(2)}deg)`;
       raf = requestAnimationFrame(frame);
     };
     raf = requestAnimationFrame(frame);
-
     return () => { cancelAnimationFrame(raf); cleanup(); };
   }, []);
 
+  // tự chớp mắt định kỳ
+  useEffect(() => {
+    const reduce = typeof window !== 'undefined'
+      && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (reduce) return;
+    let t1: ReturnType<typeof setTimeout>, t2: ReturnType<typeof setTimeout>, alive = true;
+    const blink = () => {
+      if (!alive) return;
+      const l = lidsRef.current;
+      if (l) { l.style.transform = 'scaleY(1)'; t2 = setTimeout(() => { if (l) l.style.transform = 'scaleY(0)'; }, 120); }
+      t1 = setTimeout(blink, 2400 + Math.random() * 3000);
+    };
+    t1 = setTimeout(blink, 1400);
+    return () => { alive = false; clearTimeout(t1); clearTimeout(t2); };
+  }, []);
+
   return (
-    <div ref={wrapRef} className="relative w-full flex items-center justify-center select-none" style={{ perspective: '1100px' }}>
-      {/* vầng sáng mờ rất nhẹ sau logo — tạo chiều sâu, không glow chói */}
-      <div className="absolute w-[58%] aspect-square rounded-full bg-white/[0.04] blur-2xl pointer-events-none" />
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        ref={logoRef}
-        src="/hussio-logo-full.png"
-        alt="HUSSIO"
-        draggable={false}
-        className="relative w-[74%] max-w-[400px] object-contain will-change-transform [filter:brightness(0)_invert(1)]"
-      />
+    <div className="w-[66%] max-w-[330px] aspect-square flex items-center justify-center select-none">
+      <svg ref={rootRef} viewBox="0 0 240 240" className="w-full h-full will-change-transform" style={{ overflow: 'visible' }}>
+        {/* tai cụp mềm — dễ thương */}
+        <path d="M84 96 C52 78 36 112 48 150 C58 174 88 160 92 124 Z"   fill="#E6D9BD" />
+        <path d="M156 96 C188 78 204 112 192 150 C182 174 152 160 148 124 Z" fill="#E6D9BD" />
+        <path d="M82 106 C62 96 54 120 62 144 C70 160 86 150 88 126 Z"  fill="#CDBE9E" />
+        <path d="M158 106 C178 96 186 120 178 144 C170 160 154 150 152 126 Z" fill="#CDBE9E" />
+        {/* đầu tròn mềm */}
+        <ellipse cx="120" cy="124" rx="78" ry="74" fill="#EDE3CC" />
+        {/* mõm sáng tròn */}
+        <ellipse cx="120" cy="160" rx="46" ry="36" fill="#FBF6EA" />
+        {/* má hồng */}
+        <ellipse cx="78"  cy="150" rx="14" ry="8.5" fill="#F0A6A0" opacity="0.5" />
+        <ellipse cx="162" cy="150" rx="14" ry="8.5" fill="#F0A6A0" opacity="0.5" />
+        {/* mắt TO */}
+        <ellipse cx="94"  cy="118" rx="20" ry="22" fill="#ffffff" />
+        <ellipse cx="146" cy="118" rx="20" ry="22" fill="#ffffff" />
+        {/* tròng to — đảo theo con trỏ */}
+        <g ref={pupilsRef} style={{ willChange: 'transform' }}>
+          <circle cx="94"  cy="122" r="12" fill="#101a2f" />
+          <circle cx="146" cy="122" r="12" fill="#101a2f" />
+          <circle cx="89"  cy="116" r="4.4" fill="#ffffff" />
+          <circle cx="141" cy="116" r="4.4" fill="#ffffff" />
+          <circle cx="98"  cy="127" r="1.8" fill="#ffffff" opacity="0.7" />
+          <circle cx="150" cy="127" r="1.8" fill="#ffffff" opacity="0.7" />
+        </g>
+        {/* mí mắt — chớp */}
+        <g ref={lidsRef} style={{ transformBox: 'fill-box', transformOrigin: 'center top', transform: 'scaleY(0)', transition: 'transform .09s ease' }}>
+          <ellipse cx="94"  cy="118" rx="21" ry="23" fill="#EDE3CC" />
+          <ellipse cx="146" cy="118" rx="21" ry="23" fill="#EDE3CC" />
+        </g>
+        {/* mũi tròn xinh */}
+        <ellipse cx="120" cy="150" rx="11" ry="8.5" fill="#1B2A41" />
+        <ellipse cx="116" cy="147" rx="3.2" ry="2" fill="#ffffff" opacity="0.6" />
+        {/* miệng cười + lưỡi */}
+        <path d="M120 158 L120 167 M120 167 Q106 178 98 169 M120 167 Q134 178 142 169"
+          fill="none" stroke="#1B2A41" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+        <path d="M111 173 Q120 186 129 173 Z" fill="#F0888F" />
+        {/* vòng cổ + thẻ tên */}
+        <path d="M74 196 Q120 217 166 196" fill="none" stroke="#1B2A41" strokeWidth="9" strokeLinecap="round" />
+        <circle cx="120" cy="212" r="8" fill="#C9A961" stroke="#1B2A41" strokeWidth="2" />
+      </svg>
+    </div>
+  );
+}
+
+/* ── Lời chào + đồng hồ realtime ──────────────────────────── */
+const WD = ['Chủ Nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
+const p2 = (n: number) => String(n).padStart(2, '0');
+
+function RealtimeGreeting() {
+  const [now, setNow] = useState<Date | null>(null);
+  useEffect(() => {
+    setNow(new Date());
+    const id = setInterval(() => setNow(new Date()), 1000);
+    return () => clearInterval(id);
+  }, []);
+  if (!now) return <div className="min-h-[72px]" />;
+  const h = now.getHours();
+  const hi = h < 11 ? 'Chào buổi sáng' : h < 13 ? 'Chào buổi trưa' : h < 18 ? 'Chào buổi chiều' : 'Chào buổi tối';
+  const time = `${p2(now.getHours())}:${p2(now.getMinutes())}:${p2(now.getSeconds())}`;
+  const date = `${WD[now.getDay()]} · ${p2(now.getDate())}/${p2(now.getMonth() + 1)}/${now.getFullYear()}`;
+  return (
+    <div className="text-center select-none">
+      <p className="text-[15px] font-medium text-navy-50">{hi}, anh 👋</p>
+      <p className="mt-1 font-mono text-[24px] leading-none tracking-wide text-white tabular-nums">{time}</p>
+      <p className="mt-2 text-[11px] tracking-wide text-navy-300">{date} · HUSSIO đang dõi theo con trỏ của anh</p>
     </div>
   );
 }
@@ -120,8 +160,6 @@ export default function AccessGate({ children }: { children: React.ReactNode }) 
   const [show, setShow]         = useState(false);
   const [error, setError]       = useState('');
   const [busy, setBusy]         = useState(false);
-
-  const greet = useTypewriter('Xin chào anh. Di chuột để HUSSIO dõi theo — rồi mời đăng nhập.');
 
   const verify = async () => {
     try {
@@ -166,16 +204,17 @@ export default function AccessGate({ children }: { children: React.ReactNode }) 
   // status === 'need'
   return (
     <div className="h-[100dvh] w-screen flex flex-col md:flex-row bg-cream overflow-hidden">
+      {/* Nút sáng/tối — góc trên phải (trên panel navy) */}
+      <div className="absolute top-4 right-4 z-30">
+        <ThemeToggle className="flex items-center justify-center w-9 h-9 rounded-lg text-white/70 hover:text-white hover:bg-white/10 transition-colors" />
+      </div>
       {/* ── TRÁI: Form ───────────────────────────────────────── */}
       <div className="order-2 md:order-1 w-full md:w-[45%] md:max-w-[540px] flex items-center justify-center px-6 py-8 sm:px-10 bg-cream">
         <form onSubmit={submit} className="w-full max-w-sm">
-          <div className="flex items-center gap-2.5 mb-9">
+          <div className="mb-8">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/hussio-logo.png" alt="HUSSIO" className="w-9 h-9 object-contain rounded-md border border-line/60 bg-white" />
-            <div>
-              <div className="text-[15px] font-bold font-display text-navy-800 tracking-tightish leading-none">HUSSIO</div>
-              <div className="text-[11px] text-navy-500 mt-1">ERP · WMS · AI Agent</div>
-            </div>
+            <img src="/hussio-logo-full.png" alt="HUSSIO" className="h-32 w-auto object-contain" />
+            <p className="text-[12px] text-navy-500 font-medium tracking-wide mt-3">ERP · WMS · AI Agent</p>
           </div>
 
           <h1 className="text-2xl font-bold font-display text-navy-800 tracking-tightish">Đăng nhập</h1>
@@ -239,14 +278,13 @@ export default function AccessGate({ children }: { children: React.ReactNode }) 
         {/* masthead */}
         <div className="absolute top-5 left-6 z-10 text-[11px] tracking-[0.2em] text-navy-300 select-none">ERP · WMS · AI AGENT</div>
 
-        {/* Logo mascot */}
-        <LogoMascot />
+        {/* Cún hoạt hình — nhìn theo con trỏ */}
+        <DogFace />
 
-        {/* lời chào (typewriter) — desktop */}
-        <p className="hidden md:block absolute bottom-12 inset-x-0 z-10 px-8 mx-auto max-w-[380px] text-center text-[14px] text-navy-50 leading-relaxed min-h-[44px]">
-          {greet.out}
-          {!greet.done && <span className="cursor-blink inline-block w-[2px] h-[1.05em] bg-navy-50 align-middle ml-0.5" />}
-        </p>
+        {/* lời chào + đồng hồ realtime — desktop */}
+        <div className="hidden md:block absolute bottom-11 inset-x-0 z-10 px-8">
+          <RealtimeGreeting />
+        </div>
 
         <div className="hidden md:block absolute bottom-5 inset-x-0 z-10 text-center text-[11px] text-navy-300 select-none">
           © HUSSIO 2026 · Thời trang nam công sở

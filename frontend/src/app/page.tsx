@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from 'react';
 import Sidebar from '@/components/ui/Sidebar';
 import AccessGate from '@/components/ui/AccessGate';
 import NotificationCenter from '@/components/ui/NotificationCenter';
+import ThemeToggle from '@/components/ui/ThemeToggle';
 import ChatInput from '@/components/chat/ChatInput';
 import ChatMessage from '@/components/chat/ChatMessage';
 import SuggestedQuestions from '@/components/chat/SuggestedQuestions';
@@ -253,6 +254,7 @@ export default function HomePage() {
                     {lowStockCount} mã
                   </span>
                 </div>
+                <ThemeToggle />
                 <NotificationCenter />
               </div>
             </header>

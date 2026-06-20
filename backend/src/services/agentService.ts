@@ -84,17 +84,28 @@ async function runAgentGemini(
   const toolsUsed: string[] = [];
   const toolCtx: string[] = [];
 
+  // Phát hiện SỚM câu hỏi hỏi riêng 1 KÊNH/WEBSITE → chỉ nạp data kênh đó, bỏ
+  // tồn kho + gợi ý nhập/xả gây nhiễu (Gemini-flash dễ bị các mục "to" lấn át).
+  const norm = userMessage.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd');
+  const channel = /shopee/.test(norm) ? 'shopee'
+    : /tiktok|tik tok/.test(norm) ? 'tiktok'
+    : /facebook|\bfb\b/.test(norm) ? 'facebook'
+    : /website|\bweb\b|traffic|luot truy cap|chuyen doi|\bcr\b/.test(norm) ? 'web' : '';
+  const channelFocus = !!channel;
+
   try {
     const biz = await executeTool('get_business_overview', {});
     toolCtx.push('=== TỔNG QUAN KINH DOANH (Q-ERP console) ===\n' + biz);
     toolsUsed.push('get_business_overview');
   } catch { /* optional — có thể chưa quét console */ }
 
-  try {
-    const inv = await executeTool('get_inventory_overview', {});
-    toolCtx.push('=== TỒN KHO ===\n' + inv);
-    toolsUsed.push('get_inventory_overview');
-  } catch { toolCtx.push('=== TỒN KHO: không lấy được ==='); }
+  if (!channelFocus) {
+    try {
+      const inv = await executeTool('get_inventory_overview', {});
+      toolCtx.push('=== TỒN KHO ===\n' + inv);
+      toolsUsed.push('get_inventory_overview');
+    } catch { toolCtx.push('=== TỒN KHO: không lấy được ==='); }
+  }
 
   try {
     const rev = await executeTool('get_revenue_pl', {});
@@ -102,17 +113,19 @@ async function runAgentGemini(
     toolsUsed.push('get_revenue_pl');
   } catch { toolCtx.push('=== DOANH THU: không lấy được ==='); }
 
-  try {
-    const adv = await executeTool('get_purchase_advisory', {});
-    toolCtx.push('=== GỢI Ý NHẬP/XẢ ===\n' + adv);
-    toolsUsed.push('get_purchase_advisory');
-  } catch { /* optional */ }
+  if (!channelFocus) {
+    try {
+      const adv = await executeTool('get_purchase_advisory', {});
+      toolCtx.push('=== GỢI Ý NHẬP/XẢ ===\n' + adv);
+      toolsUsed.push('get_purchase_advisory');
+    } catch { /* optional */ }
 
-  try {
-    const ano = await executeTool('detect_anomalies', {});
-    toolCtx.push('=== BẤT THƯỜNG (so lịch sử) ===\n' + ano);
-    toolsUsed.push('detect_anomalies');
-  } catch { /* optional — có thể chưa đủ lịch sử */ }
+    try {
+      const ano = await executeTool('detect_anomalies', {});
+      toolCtx.push('=== BẤT THƯỜNG (so lịch sử) ===\n' + ano);
+      toolsUsed.push('detect_anomalies');
+    } catch { /* optional — có thể chưa đủ lịch sử */ }
+  }
 
   // Nếu câu hỏi có mã sản phẩm, tra thêm
   const skuMatch = userMessage.match(/\b(\d{3,4}(?:-\d+)?)\b/);
@@ -124,19 +137,14 @@ async function runAgentGemini(
     } catch { /* optional */ }
   }
 
-  // Định tuyến theo TỪ KHOÁ — Gemini không tự gọi tool nên ta chủ động nạp thêm
-  // tool đúng chủ đề để "hỏi gì về dữ liệu cũng trả lời được".
-  const norm = userMessage.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd');
-
-  const channel = /shopee/.test(norm) ? 'shopee'
-    : /tiktok|tik tok/.test(norm) ? 'tiktok'
-    : /facebook|\bfb\b/.test(norm) ? 'facebook'
-    : /website|\bweb\b/.test(norm) ? 'web' : '';
+  // (channel đã được phát hiện ở đầu hàm) — nạp data kênh đó với đầy đủ thông số.
+  let focusNote = '';
   if (channel) {
     try {
       const d = await executeTool('get_channel_dashboard', { channel });
-      toolCtx.push(`=== KÊNH ${channel.toUpperCase()} (tháng này) ===\n` + d);
+      toolCtx.push(`=== KÊNH ${channel.toUpperCase()} (THÔNG SỐ ĐẦY ĐỦ, tháng này) ===\n` + d);
       toolsUsed.push('get_channel_dashboard');
+      focusNote = `⚠️ TRỌNG TÂM: câu hỏi hỏi riêng về KÊNH ${channel.toUpperCase()}${channel === 'web' ? ' (WEBSITE — doanh thu vs mục tiêu, LƯỢT TRUY CẬP/traffic, TỈ LỆ CHUYỂN ĐỔI CR%, chi phí ads, ngày bán tốt/kém nhất, 7 ngày gần nhất, so nhiều tháng)' : ''}. Trả lời BÁM SÁT số ở mục "=== KÊNH ${channel.toUpperCase()} ==="; nêu ĐÚNG các thông số được hỏi. TUYỆT ĐỐI đừng lái sang tồn kho / danh sách hàng bán chạy trong kho, trừ khi sếp hỏi rõ.`;
     } catch { /* optional */ }
   }
 
@@ -165,6 +173,7 @@ async function runAgentGemini(
     toolCtx.join('\n\n'),
     recentHistory ? `\n=== LỊCH SỬ CHAT GẦN NHẤT ===\n${recentHistory}` : '',
     `\n=== CÂU HỎI MỚI ===\n${userMessage}`,
+    focusNote ? `\n${focusNote}` : '',
   ].join('');
 
   const reply = await generateText({ system: SYSTEM_PROMPT(), user, maxTokens: 2048 });

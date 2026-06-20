@@ -192,3 +192,81 @@ html { scroll-behavior: smooth; }
   }
   .stagger-in > * { opacity: 1; }
 }
+
+/* ════════════════════════════════════════════════════════════
+   DARK MODE — bật bằng class .dark trên <html> (ThemeToggle).
+   Tập trung 1 chỗ · đảo các màu/utility chính · giữ brand navy/gold.
+   Mặc định SÁNG (chỉ áp khi có .dark) → giao diện sáng giữ nguyên 100%.
+   ════════════════════════════════════════════════════════════ */
+html.dark { color-scheme: dark; }
+html.dark body { background: #0f1722; color: #e7e2d6; }
+.dark ::selection { background: #C9A961; color: #0f1722; }
+.dark ::-webkit-scrollbar-thumb { background: #2c3a4d; }
+.dark ::-webkit-scrollbar-thumb:hover { background: #3a4a5e; }
+
+/* Nền (surfaces) */
+.dark .bg-white { background-color: #18222f !important; }
+.dark .bg-white\/50, .dark .bg-white\/60, .dark .bg-white\/70,
+.dark .bg-white\/80, .dark .bg-white\/90, .dark .bg-white\/95 { background-color: #18222f !important; }
+.dark .bg-cream { background-color: #0f1722 !important; }
+.dark .bg-cream\/30, .dark .bg-cream\/40, .dark .bg-cream\/50,
+.dark .bg-cream\/60, .dark .bg-cream\/70, .dark .bg-cream\/80 { background-color: rgba(15,23,34,0.5) !important; }
+.dark .bg-cream-deep { background-color: #212e3d !important; }
+.dark .bg-navy-50 { background-color: #212e3d !important; }
+.dark .hover\:bg-navy-50:hover,
+.dark .hover\:bg-cream:hover,
+.dark .hover\:bg-white:hover { background-color: #263548 !important; }
+
+/* Chữ */
+.dark .text-charcoal, .dark .text-ink,
+.dark .text-navy-900, .dark .text-navy-800, .dark .text-navy-700 { color: #e7e2d6 !important; }
+.dark .text-navy-600, .dark .text-navy-500 { color: #a7b1bd !important; }
+.dark .text-navy-400, .dark .text-navy-300, .dark .text-navy-200 { color: #6c7686 !important; }
+
+/* Viền */
+.dark .border-line, .dark .border-line\/60, .dark .border-line\/40,
+.dark .border-navy-100, .dark .border-navy-200 { border-color: rgba(255,255,255,0.10) !important; }
+
+/* Component classes chung */
+.dark .card, .dark .glass-panel, .dark .glass-panel-light {
+  background: #18222f; border-color: rgba(255,255,255,0.08); box-shadow: 0 10px 30px rgba(0,0,0,.42);
+}
+.dark .hussio-input { background: #18222f; border-color: rgba(255,255,255,0.12); color: #e7e2d6; }
+.dark .hussio-input::placeholder { color: #6c7686; }
+.dark .hussio-input:focus { border-color: #C9A961; box-shadow: 0 0 0 3px rgba(201,169,97,0.18); }
+.dark .badge-info { background: rgba(255,255,255,0.06); color: #a7b1bd; border-color: rgba(255,255,255,0.10); }
+.dark .skeleton { background: linear-gradient(90deg, #1a2433 25%, #243246 50%, #1a2433 75%); background-size: 200% 100%; }
+.dark .hussio-divider { background: linear-gradient(90deg, transparent, rgba(255,255,255,0.12), transparent); }
+
+/* Prose chat (dark) */
+.dark .prose-dark, .dark .prose-hussio { color: #c3c8d2; }
+.dark .prose-dark h1, .dark .prose-dark h2, .dark .prose-dark h3,
+.dark .prose-hussio h1, .dark .prose-hussio h2, .dark .prose-hussio h3,
+.dark .prose-dark strong, .dark .prose-hussio strong { color: #e7e2d6; }
+.dark .prose-dark code, .dark .prose-hussio code { background: #212e3d; border-color: rgba(255,255,255,0.1); color: #dcc79a; }
+.dark .prose-dark th, .dark .prose-hussio th { color: #e7e2d6; border-bottom-color: rgba(255,255,255,0.1); }
+.dark .prose-dark td, .dark .prose-hussio td { color: #c3c8d2; border-bottom-color: rgba(255,255,255,0.06); }
+
+/* Logo navy → đảo sáng để hiện trên nền tối */
+.dark img[alt="HUSSIO"] { filter: brightness(0) invert(0.92); }
+
+/* ── Thẻ/badge TRẠNG THÁI nền sáng (amber/rose/emerald/sky…) → bản TỐI translucent ── */
+.dark .bg-amber-50,   .dark .bg-amber-100   { background-color: rgba(245,158,11,0.13) !important; }
+.dark .bg-orange-50,  .dark .bg-orange-100  { background-color: rgba(249,115,22,0.13) !important; }
+.dark .bg-rose-50,    .dark .bg-rose-100    { background-color: rgba(244,63,94,0.13) !important; }
+.dark .bg-red-50,     .dark .bg-red-100     { background-color: rgba(239,68,68,0.13) !important; }
+.dark .bg-emerald-50, .dark .bg-emerald-100 { background-color: rgba(16,185,129,0.13) !important; }
+.dark .bg-green-50,   .dark .bg-green-100   { background-color: rgba(34,197,94,0.13) !important; }
+.dark .bg-sky-50,     .dark .bg-sky-100     { background-color: rgba(56,189,248,0.13) !important; }
+.dark .bg-blue-50,    .dark .bg-blue-100    { background-color: rgba(82,102,235,0.13) !important; }
+
+.dark .border-amber-200, .dark .border-orange-200 { border-color: rgba(245,158,11,0.30) !important; }
+.dark .border-rose-200,  .dark .border-red-200    { border-color: rgba(244,63,94,0.30) !important; }
+.dark .border-emerald-200, .dark .border-green-200{ border-color: rgba(16,185,129,0.30) !important; }
+.dark .border-sky-200,   .dark .border-blue-200   { border-color: rgba(56,189,248,0.30) !important; }
+
+.dark .text-amber-700,  .dark .text-amber-800   { color: #fcd34d !important; }
+.dark .text-orange-700, .dark .text-orange-800  { color: #fdba74 !important; }
+.dark .text-rose-700,   .dark .text-rose-800, .dark .text-red-700, .dark .text-red-800 { color: #fda4af !important; }
+.dark .text-emerald-700, .dark .text-emerald-800, .dark .text-green-700 { color: #6ee7b7 !important; }
+.dark .text-sky-700,    .dark .text-blue-700, .dark .text-blue-800 { color: #93c5fd !important; }

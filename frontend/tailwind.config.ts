@@ -6,6 +6,7 @@ import type { Config } from 'tailwindcss';
  * Tỉ lệ 60-30-10 · tối giản · nhiều khoảng trắng · KHÔNG glow/neon · bo góc nhỏ.
  */
 const config: Config = {
+  darkMode: 'class',
   content: [
     './src/pages/**/*.{js,ts,jsx,tsx,mdx}',
     './src/components/**/*.{js,ts,jsx,tsx,mdx}',
