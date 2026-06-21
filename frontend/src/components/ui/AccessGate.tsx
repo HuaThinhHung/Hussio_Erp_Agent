@@ -82,7 +82,7 @@ function DogFace() {
   }, []);
 
   return (
-    <div className="w-[66%] max-w-[330px] aspect-square flex items-center justify-center select-none">
+    <div className="w-[58%] max-w-[180px] sm:max-w-[330px] aspect-square flex items-center justify-center select-none">
       <svg ref={rootRef} viewBox="0 0 240 240" className="w-full h-full will-change-transform" style={{ overflow: 'visible' }}>
         {/* tai cụp mềm — dễ thương */}
         <path d="M84 96 C52 78 36 112 48 150 C58 174 88 160 92 124 Z"   fill="#E6D9BD" />
@@ -148,7 +148,7 @@ function RealtimeGreeting() {
     <div className="text-center select-none">
       <p className="text-[15px] font-medium text-navy-50">{hi}, anh 👋</p>
       <p className="mt-1 font-mono text-[24px] leading-none tracking-wide text-white tabular-nums">{time}</p>
-      <p className="mt-2 text-[11px] tracking-wide text-navy-300">{date} · HUSSIO đang dõi theo con trỏ của anh</p>
+      <p className="mt-2 text-[11px] tracking-wide text-navy-300">{date}<span className="hidden sm:inline"> · HUSSIO đang dõi theo con trỏ của anh</span></p>
     </div>
   );
 }
@@ -203,17 +203,17 @@ export default function AccessGate({ children }: { children: React.ReactNode }) 
 
   // status === 'need'
   return (
-    <div className="h-[100dvh] w-screen flex flex-col md:flex-row bg-cream overflow-hidden">
+    <div className="min-h-[100dvh] w-full flex flex-col md:flex-row bg-cream md:h-[100dvh] md:overflow-hidden">
       {/* Nút sáng/tối — góc trên phải (trên panel navy) */}
       <div className="absolute top-4 right-4 z-30">
         <ThemeToggle className="flex items-center justify-center w-9 h-9 rounded-lg text-white/70 hover:text-white hover:bg-white/10 transition-colors" />
       </div>
       {/* ── TRÁI: Form ───────────────────────────────────────── */}
-      <div className="order-2 md:order-1 w-full md:w-[45%] md:max-w-[540px] flex items-center justify-center px-6 py-8 sm:px-10 bg-cream">
+      <div className="order-2 md:order-1 w-full md:w-[45%] md:max-w-[540px] flex-1 md:flex-none flex items-center justify-center px-6 py-8 sm:px-10 bg-cream">
         <form onSubmit={submit} className="w-full max-w-sm">
-          <div className="mb-8">
+          <div className="mb-6 sm:mb-8">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/hussio-logo-full.png" alt="HUSSIO" className="h-32 w-auto object-contain" />
+            <img src="/hussio-logo-full.png" alt="HUSSIO" className="h-20 sm:h-28 md:h-32 w-auto object-contain" />
             <p className="text-[12px] text-navy-500 font-medium tracking-wide mt-3">ERP · WMS · AI Agent</p>
           </div>
 
@@ -270,7 +270,7 @@ export default function AccessGate({ children }: { children: React.ReactNode }) 
       </div>
 
       {/* ── PHẢI: Logo greyhound to, dõi theo chuột ──────────── */}
-      <div className="order-1 md:order-2 flex-1 relative overflow-hidden bg-navy-800 flex flex-col items-center justify-center h-[40vh] md:h-auto">
+      <div className="order-1 md:order-2 md:flex-1 relative overflow-hidden bg-navy-800 flex flex-col items-center justify-center min-h-[38vh] md:min-h-[48vh] py-5 md:py-0 md:h-auto">
         {/* nền chấm mờ */}
         <div className="absolute inset-0 opacity-[0.05] pointer-events-none"
           style={{ backgroundImage: 'radial-gradient(circle at 1px 1px, #fff 1px, transparent 0)', backgroundSize: '26px 26px' }} />
@@ -280,6 +280,11 @@ export default function AccessGate({ children }: { children: React.ReactNode }) 
 
         {/* Cún hoạt hình — nhìn theo con trỏ */}
         <DogFace />
+
+        {/* lời chào + đồng hồ realtime — mobile (trong luồng, ngay dưới cún) */}
+        <div className="md:hidden mt-4 px-6 z-10">
+          <RealtimeGreeting />
+        </div>
 
         {/* lời chào + đồng hồ realtime — desktop */}
         <div className="hidden md:block absolute bottom-11 inset-x-0 z-10 px-8">

@@ -131,7 +131,7 @@ export default function NotificationCenter() {
       ref={panelRef}
       role="dialog"
       aria-label="Thông báo hệ thống"
-      className="fixed right-4 top-16 w-80 bg-white border border-line rounded-xl shadow-xl z-[9999] overflow-hidden"
+      className="fixed right-4 left-4 sm:left-auto top-16 w-auto sm:w-80 bg-white border border-line rounded-xl shadow-xl z-[9999] overflow-hidden"
     >
       <div className="px-4 py-3 border-b border-line flex items-center justify-between">
         <h3 className="text-[13px] font-bold font-display text-navy-800">Thông báo hệ thống</h3>

@@ -166,6 +166,16 @@ html { scroll-behavior: smooth; }
   outline-offset: 2px;
 }
 
+/* ── Mobile: chống iOS Safari TỰ PHÓNG TO khi focus ô nhập ──────
+   iOS zoom vào input nếu font < 16px. Base = 17.5px nên text-sm ≈ 15.3px
+   → mỗi lần chạm ô nhập (đăng nhập, chat, tìm kiếm) màn hình bị phóng.
+   Ép ≥16px CHỈ trên màn nhỏ (≤767px) → desktop giữ nguyên. */
+@media (max-width: 767px) {
+  input:not([type='checkbox']):not([type='radio']):not([type='range']),
+  textarea,
+  select { font-size: 16px !important; }
+}
+
 /* Card nhấc nhẹ khi rê (chỉ panel tương tác có .glass-panel-hover / .card-hover) */
 .glass-panel-hover, .card-hover { transition: box-shadow .2s, border-color .2s, transform .2s; }
 .glass-panel-hover:hover, .card-hover:hover {

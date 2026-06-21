@@ -70,7 +70,7 @@ export default function ChatMessage({ message, onLinkClick }: ChatMessageProps) 
         <div
           onClick={handleBubbleClick}
           className={cn(
-            'px-4 py-3 rounded-lg text-sm leading-relaxed transition-all',
+            'px-4 py-3 rounded-lg text-sm leading-relaxed transition-all break-words overflow-hidden',
             isUser
               ? 'bg-navy-800 text-white font-medium rounded-tr-sm'
               : 'bg-white border border-line text-charcoal rounded-tl-sm prose-hussio shadow-card'
