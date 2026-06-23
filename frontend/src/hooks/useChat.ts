@@ -45,10 +45,14 @@ export function useChat() {
   ]);
   const [isLoading, setIsLoading] = useState(false);
   const [conversationId, setConversationId] = useState<string | undefined>();
-  const abortRef = useRef<(() => void) | null>(null);
+  // Mỗi lượt gửi có 1 id; "Dừng" hoặc gửi câu mới tăng id để BỎ kết quả đang chờ
+  // → chặn tin nhắn "ma" hiện sau khi đã dừng (nút Dừng trước đây vô tác dụng).
+  const runIdRef = useRef(0);
 
   const sendUserMessage = useCallback(async (content: string) => {
     if (!content.trim() || isLoading) return;
+
+    const myRun = ++runIdRef.current;   // id của lượt gửi này (để phát hiện đã bị Dừng)
 
     const userMsg: Message = {
       id: generateId(),
@@ -65,6 +69,7 @@ export function useChat() {
     //    → lấy số từ /api/data/* miễn phí. Không khớp → fallback sang AI bên dưới.
     let canned: string | null = null;
     try { canned = await tryBotAnswer(content); } catch { canned = null; }
+    if (runIdRef.current !== myRun) return;   // đã bấm Dừng → bỏ kết quả lượt này
     if (canned) {
       const botMsg: Message = {
         id: generateId(),
@@ -80,6 +85,7 @@ export function useChat() {
     // 2) Không có câu trả lời sẵn → hỏi AI (Gemini/Claude) như cũ.
     try {
       const response = await sendMessage(content, conversationId);
+      if (runIdRef.current !== myRun) return;   // đã bấm Dừng → không thêm phản hồi cũ
 
       if (response.success && response.data) {
         if (!conversationId) setConversationId(response.data.conversationId);
@@ -96,6 +102,7 @@ export function useChat() {
         throw new Error(response.error || 'Unknown error');
       }
     } catch (error) {
+      if (runIdRef.current !== myRun) return;   // đã bấm Dừng → không hiện lỗi của lượt cũ
       const errMsg: Message = {
         id: generateId(),
         role: 'assistant',
@@ -104,7 +111,7 @@ export function useChat() {
       };
       setMessages((prev) => [...prev, errMsg]);
     } finally {
-      setIsLoading(false);
+      if (runIdRef.current === myRun) setIsLoading(false);
     }
   }, [isLoading, conversationId]);
 
@@ -121,7 +128,7 @@ export function useChat() {
   }, []);
 
   const stopGeneration = useCallback(() => {
-    abortRef.current?.();
+    runIdRef.current++;          // vô hiệu hoá lượt đang chờ → bỏ tin nhắn "ma" sau khi dừng
     setIsLoading(false);
   }, []);
 

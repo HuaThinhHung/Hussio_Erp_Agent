@@ -86,14 +86,17 @@ function RawSheetView({ channel, channelLabel, onBackToDashboard }: RawProps) {
 
   useEffect(() => {
     if (!activeGid) return;
+    let ignore = false;            // chống race: bỏ kết quả nếu đã đổi tab/kênh trước khi response về
     setLoadingRows(true); setError(null);
     fetchChannelTabApi(channel, activeGid).then((res) => {
+      if (ignore) return;          // response của gid/kênh cũ → không ghi đè dữ liệu đang hiển thị
       if (res?.success && res.data?.rows) {
         setRows(res.data.rows);
         setLastFetch(new Date());
       } else { setRows([]); setError('Không tải được dữ liệu sheet.'); }
       setLoadingRows(false);
     });
+    return () => { ignore = true; };
   }, [channel, activeGid]);
 
   const refresh = () => {

@@ -114,15 +114,18 @@ export function parseVndNumber(raw: string): number {
     if (s.lastIndexOf(',') > s.lastIndexOf('.')) s = s.replace(/\./g, '').replace(',', '.');
     else s = s.replace(/,/g, '');
   } else if (s.includes(',')) {
-    // chỉ có ',': 1 dấu phẩy + 1-2 chữ số sau → thập phân (vd 34,0% / 40,50%);
-    // ngược lại (nhiều dấu, hoặc nhóm 3 chữ số) → ngăn nghìn
+    // chỉ có ',': coi là thập phân khi 1 dấu phẩy + 1-2 chữ số sau (34,0%),
+    // hoặc khi là % / dạng 0,xxx (luôn là phần thập phân). Ngược lại → ngăn nghìn.
     const parts = s.split(',');
-    if (parts.length === 2 && parts[1].length <= 2) s = parts.join('.');
+    if (parts.length === 2 && (parts[1].length <= 2 || isPercent || parts[0] === '0')) s = parts.join('.');
     else s = s.replace(/,/g, '');
   } else {
-    // chỉ có '.': nếu là ngăn nghìn (nhiều nhóm 3) → bỏ
+    // chỉ có '.': bỏ khi là dấu ngăn nghìn (nhiều nhóm 3, hoặc 1 nhóm 3 chữ số).
+    // NHƯNG % và số thập phân dạng 0.xxx LUÔN là phần thập phân → KHÔNG gộp
+    // (tránh biến "1.234%"→1234 hay "0.085"→85).
     const parts = s.split('.');
-    if (parts.length > 2 || (parts.length === 2 && parts[1].length === 3)) s = parts.join('');
+    const looksThousand = parts.length > 2 || (parts.length === 2 && parts[1].length === 3);
+    if (looksThousand && !isPercent && parts[0] !== '0') s = parts.join('');
   }
   const n = parseFloat(s);
   if (isNaN(n)) return 0;
@@ -155,9 +158,9 @@ function extractTargetActual(grid: string[][]): { targetGMV: number; actualGMV: 
       .map((c) => parseVndNumber(c))
       .filter((n) => n >= 1_000_000);
     if (nums.length >= 2) {
-      // target thường là số lớn nhất, actual là số khác nó
-      const targetGMV = Math.max(...nums);
-      const actualGMV = nums.find((n) => n !== targetGMV) ?? nums[1];
+      // Đọc theo VỊ TRÍ như layout mô tả: số đầu = Target, số kế = Actual.
+      // KHÔNG dùng Math.max — sẽ ĐẢO target/actual khi doanh thu VƯỢT mục tiêu.
+      const [targetGMV, actualGMV] = nums;
       return { targetGMV, actualGMV };
     }
   }

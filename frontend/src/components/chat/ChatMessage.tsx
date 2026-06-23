@@ -6,7 +6,13 @@ import { cn, formatDate, getToolLabel } from '@/lib/utils';
 
 // Brand-focused Markdown + product entity parser
 function parseMessageContent(text: string): string {
-  let html = text
+  // Escape HTML TRƯỚC khi chèn markup → chặn XSS DOM (nội dung AI/sheet/tên SP có thể chứa thẻ).
+  const escaped = text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+
+  let html = escaped
     .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
     .replace(/\*(.*?)\*/g, '<em>$1</em>')
     .replace(/`([^`]+)`/g, '<code>$1</code>')
