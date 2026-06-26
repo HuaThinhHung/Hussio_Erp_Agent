@@ -316,6 +316,7 @@ async function toolRevenuePL(): Promise<string> {
       channels: p.channels.map((c) => ({
         channel: c.channel, revenue: r(c.revenue), cogs: r(c.cogs),
         sellCost: r(c.sellCost), profit: r(c.profit), marginPct: c.marginPct,
+        estimated: c.estimated || undefined,
       })),
       totals: {
         revenue: r(p.totals.revenue), cogs: r(p.totals.cogs), sellCost: r(p.totals.sellCost),

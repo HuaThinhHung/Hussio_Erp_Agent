@@ -256,7 +256,16 @@ export interface CostRates {
   facebook: ChannelCostRate;
   tiktok:   ChannelCostRate;
   shopee:   ChannelCostRate;
+  somi:     ChannelCostRate;   // Sỉ (bán buôn)
+  web:      ChannelCostRate;   // Web hussio
 }
+
+// Sỉ & Web CHƯA có dòng định mức trong sheet "Target 2026" → dùng tỷ lệ ƯỚC LƯỢNG.
+// Chỉnh nhanh qua .env (PL_SOMI_COGS_PCT / PL_SOMI_SELL_PCT / PL_WEB_COGS_PCT / PL_WEB_SELL_PCT)
+// khi có số thật từ kế toán — KHÔNG cần sửa code. Mặc định: Sỉ 65/5, Web 34/30.
+const pctEnv = (v: string | undefined, d: number) => { const n = Number(v); return Number.isFinite(n) && n >= 0 ? n : d; };
+const SOMI_RATE: ChannelCostRate = { cphhPct: pctEnv(process.env.PL_SOMI_COGS_PCT, 65), cpbhPct: pctEnv(process.env.PL_SOMI_SELL_PCT, 5) };
+const WEB_RATE:  ChannelCostRate = { cphhPct: pctEnv(process.env.PL_WEB_COGS_PCT, 34),  cpbhPct: pctEnv(process.env.PL_WEB_SELL_PCT, 30) };
 
 export async function fetchCostRates(monthNum: number): Promise<CostRates> {
   const grid = await fetchSheetCsv({ gid: COST_GID });
@@ -285,6 +294,8 @@ export async function fetchCostRates(monthNum: number): Promise<CostRates> {
     facebook: rateFor(['social', 'facebook']),
     tiktok:   rateFor(['tiktok']),
     shopee:   rateFor(['shopee']),
+    somi:     SOMI_RATE,   // ước lượng (env-override)
+    web:      WEB_RATE,    // ước lượng (env-override)
   };
 }
 
@@ -296,6 +307,7 @@ export interface ChannelPL {
   totalCost: number;
   profit:    number;   // lợi nhuận gộp tạm tính
   marginPct: number;   // biên lợi nhuận %
+  estimated?: boolean; // true = định mức chi phí ƯỚC LƯỢNG (Sỉ/Web), chưa có số thật trong sheet
 }
 
 export interface ProfitLoss {
@@ -312,7 +324,7 @@ export async function computeProfitLoss(opts: { revenueGid?: string; monthNum: n
     fetchCostRates(opts.monthNum),
   ]);
 
-  const mk = (channel: string, revenue: number, rate: ChannelCostRate): ChannelPL => {
+  const mk = (channel: string, revenue: number, rate: ChannelCostRate, estimated = false): ChannelPL => {
     const cogs      = Math.round(revenue * rate.cphhPct / 100);
     const sellCost  = Math.round(revenue * rate.cpbhPct / 100);
     const totalCost = cogs + sellCost;
@@ -320,6 +332,7 @@ export async function computeProfitLoss(opts: { revenueGid?: string; monthNum: n
     return {
       channel, revenue, cogs, sellCost, totalCost, profit,
       marginPct: revenue > 0 ? Math.round((profit / revenue) * 1000) / 10 : 0,
+      estimated,
     };
   };
 
@@ -327,6 +340,9 @@ export async function computeProfitLoss(opts: { revenueGid?: string; monthNum: n
     mk('Facebook', revenue.byChannel.facebook, rates.facebook),
     mk('Shopee',   revenue.byChannel.shopee,   rates.shopee),
     mk('TikTok',   revenue.byChannel.tiktok,   rates.tiktok),
+    // Sỉ + Web: định mức ƯỚC LƯỢNG (chưa có trong sheet) → đánh dấu estimated để hiển thị rõ.
+    mk('Sỉ',  revenue.byChannel.somi || 0, rates.somi, true),
+    mk('Web', revenue.byChannel.web  || 0, rates.web,  true),
   ];
 
   const sum = (f: (c: ChannelPL) => number) => channels.reduce((s, c) => s + f(c), 0);
@@ -340,7 +356,9 @@ export async function computeProfitLoss(opts: { revenueGid?: string; monthNum: n
       totalCost: tCost, profit: tProfit,
       marginPct: tRev > 0 ? Math.round((tProfit / tRev) * 1000) / 10 : 0,
     },
-    note: 'Chi phí tạm tính = tỷ lệ % (kế hoạch trong sheet Target 2026) × doanh thu thực mỗi kênh. Web chưa có tỷ lệ chi phí riêng.',
+    note: `Chi phí tạm tính = tỷ lệ % × doanh thu thực mỗi kênh. FB/Shopee/TikTok lấy từ sheet Target 2026. `
+      + `Sỉ (giá vốn ${SOMI_RATE.cphhPct}% + bán hàng ${SOMI_RATE.cpbhPct}%) & Web (${WEB_RATE.cphhPct}% + ${WEB_RATE.cpbhPct}%) `
+      + `dùng tỷ lệ ƯỚC LƯỢNG — nên xác nhận lại với kế toán.`,
   };
 }
 
