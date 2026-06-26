@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev -H :: -p 3000",
+    "dev:preview": "next dev -H :: -p 3005",
     "build": "next build",
     "start": "next start",
     "lint": "next lint"

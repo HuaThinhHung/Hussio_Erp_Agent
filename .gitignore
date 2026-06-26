@@ -6,6 +6,9 @@ node_modules/
 .next/
 **/out/
 **/.next/
+# Dev build dir (next dev) — tách khỏi .next của production để 2 chế độ chạy song song
+.next-dev/
+**/.next-dev/
 
 # Backend/Frontend build files
 dist/
